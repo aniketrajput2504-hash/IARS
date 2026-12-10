@@ -69,7 +69,7 @@ flowchart TD
    - `get_current_active_user`: Validates JWT signature, `exp`, Redis JTI denylist, and `user.is_active`.
    - `require_roles(*allowed_roles)`: Declarative dependency attached to router endpoints for coarse role verification.
    - `InterviewAccessChecker(permission="read|analyze|manage")`: Service/dependency verifying `interviews.owner_id == user.id`, `interviews.candidate_id == user.id` (for candidate read), or `EXISTS (SELECT 1 FROM interview_assignments WHERE interview_id = ... AND user_id = ...)`.
-2. **Legacy `/api/*` Adapter Security**:
-   - In production mode, legacy `/api/*` endpoints require the same Bearer JWT authentication and RBAC checks to prevent bypassing security through unversioned routes.
+2. **Legacy `/api/*` Adapter Security (Mandatory JWT)**:
+   - Once Phase 4 is implemented, all 8 legacy `/api/*` business operations **must require Bearer JWT authentication** and RBAC checks **in all environments, including development**, to prevent bypassing security through unversioned routes.
 3. **Fail-Closed Default**:
    - Any newly added route without explicit public allowlisting rejects unauthenticated requests by default.

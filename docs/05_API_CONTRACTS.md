@@ -1,6 +1,7 @@
 # 05 — API Contracts
 
-> **Compatibility Guarantee**: All **8 existing API operations** observed in `C:\Coding\hackathon\new\pseudo-iras\interview-intelligence` (plus root `GET /`) are preserved via backward-compatible adapter routes under `/api/*`, while the upgraded platform standardizes on **23 versioned operations** under `/api/v1/*`.
+> **Compatibility Guarantee**: All **8 existing API operations** observed in `C:\Coding\hackathon\new\pseudo-iras\interview-intelligence` (plus root `GET /`) are preserved via backward-compatible adapter routes under `/api/*`, while the upgraded platform standardizes on **23 versioned operations** under `/api/v1/*`.  
+> **Approved Auth Policy (Decision 2)**: All 8 legacy `/api/*` business operations **must require Bearer JWT authentication** once Phase 4 is implemented, **including in development**.
 
 ---
 

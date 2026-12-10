@@ -10,7 +10,7 @@
 | Phase | Title | Status | Progress | Blocking / Approval Notes |
 |---|---|---|---|---|
 | **Phase 0** | Documentation & Architecture | **Completed** | 100% | Awaiting user review & approval before Phase 1 |
-| **Phase 1** | Repo Bootstrap, Core Config & PostgreSQL Schema | Not Started | 0% | Needs approval on importing baseline prototype into `backend/` |
+| **Phase 1** | Repo Bootstrap, Core Config & PostgreSQL Schema | In Progress (`P1-T1` Done) | 20% | `P1-T1` baseline import approved & completed; awaiting confirmation on Decision 3 + Phase 1 execution (`P1-T2`–`P1-T5`) |
 | **Phase 2** | Authentication, RBAC & Audit Logging | Not Started | 0% | Blocked by Phase 1 |
 | **Phase 3** | AWS S3 Storage & Interview Ingestion | Not Started | 0% | Blocked by Phase 2 |
 | **Phase 4** | Asynchronous Celery Workers & Transactional Outbox | Not Started | 0% | Blocked by Phase 3 |
@@ -55,7 +55,7 @@
 
 | Task ID | Phase | Description | Status |
 |---|---|---|---|
-| `P1-T1` | Phase 1 | Import clean baseline prototype into modular `backend/app/` skeleton | Pending Approval |
+| `P1-T1` | Phase 1 | Import clean baseline prototype into `c:\Coding\project` (unmodified baseline before modular refactor) | Done |
 | `P1-T2` | Phase 1 | Core config, structured logging, exceptions, SQLAlchemy & Redis clients | Pending |
 | `P1-T3` | Phase 1 | Implement 7 core + 4 supporting SQLAlchemy ORM models | Pending |
 | `P1-T4` | Phase 1 | Initial Alembic migration + `/api/v1/health` | Pending |
@@ -96,7 +96,8 @@
 
 ## 4. Known Blockers & Open Decisions
 
-1. **[BLOCKER — Existing Code Defect]**: In `C:\Coding\hackathon\new\pseudo-iras\interview-intelligence\backend\services\analyzer.py`, `analyze_transcript()` was overwritten on 2026-04-19 with Anthropic Claude resume-matching code (`match_resume_to_role`). Phase 5 (`P5-T4`) restores and upgrades this module using `google-genai`.
-2. **[BLOCKER — Empty Target Workspace]**: `c:\Coding\project` and `https://github.com/aniketrajput2504-hash/IARS.git` contain no application source code yet; the working prototype lives at `C:\Coding\hackathon\new\pseudo-iras\interview-intelligence` and `C:\Coding\hackathon\frontend` is empty.
-3. **[DECISION NEEDED]**: Confirm whether Phase 1 (`P1-T1`) should import the existing `pseudo-iras/interview-intelligence` backend code into `c:\Coding\project` (excluding `.env`, `uploads/`, `dummy.mp3`) as the baseline before refactoring into `backend/app/modules/`.
-4. **[DECISION NEEDED]**: Confirm Gemini model target (`gemini-2.5-flash` vs `gemini-2.5-pro`), AWS compute target (`ECS Fargate` vs `EC2`), and whether candidates should have self-registration or invite-only access.
+1. **[BLOCKER — Existing Code Defect]**: In `backend/services/analyzer.py` (imported from `C:\Coding\hackathon\new\pseudo-iras\interview-intelligence`), `analyze_transcript()` was overwritten on 2026-04-19 with Anthropic Claude resume-matching code (`match_resume_to_role`). Phase 5 (`P5-T4`) restores and upgrades this module using `google-genai`.
+2. **[RESOLVED — Baseline Import (`P1-T1`)]**: Approved and imported clean Python baseline into `c:\Coding\project` (excluding `.env`, `uploads/`, `outputs/`, `dummy.mp3`, `sample_data/`, `.git/`, `.venv/`, `venv/`, `__pycache__/`, `node_modules/`), preserving original source directory and Phase 0 docs.
+3. **[APPROVED — Legacy Auth Policy]**: All 8 legacy `/api/*` business operations **must require Bearer JWT authentication** once Phase 4 is implemented, **including in development**.
+4. **[BLOCKER — Empty Frontend]**: `C:\Coding\hackathon\frontend` is empty; React UI is greenfield (Phase 7). Also note Docker CLI is not currently installed on the local workstation (`docker` command not found).
+5. **[DECISION NEEDED]**: Confirm Gemini model target (`gemini-2.5-flash` vs `gemini-2.5-pro`), AWS compute target (`ECS Fargate` vs `EC2`), whether candidates self-register or are invite-only, and confirm go-ahead for `P1-T2`–`P1-T5`.
