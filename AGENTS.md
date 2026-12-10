@@ -1,7 +1,7 @@
 # AGENTS.md — Engineering & AI Agent Guidelines
 
 > **Scope**: Governing instructions for human engineers and autonomous coding agents working on the **Interview Intelligence & Analysis System (IARS)**.  
-> **Current Phase**: Phase 0 (Documentation & Architecture) — **No application source code changes permitted until Phase 1 approval.**
+> **Current Phase**: Phase 1 (Repository Bootstrap, Core Config & PostgreSQL Schema) — **Phase 0 complete; Phase 1 (`P1-T1`–`P1-T5`) approved.**
 
 ---
 
@@ -29,9 +29,9 @@
 - **Cache & Broker**: Redis 7 (Celery broker/backend, rate limiting, JWT JTI denylist/cache).
 - **Task Processing**: Celery 5 workers with dedicated queues (`media`, `ai`, `notifications`, `maintenance`) + transactional outbox relay.
 - **Storage**: AWS S3 (presigned PUT/GET, SSE-S3/KMS, lifecycle policies, local MinIO/LocalStack for dev).
-- **AI & Media**: FFmpeg / ffprobe, Groq Whisper (`whisper-large-v3`), Google Gemini (`google-genai` SDK), `pdfplumber`, `python-docx`.
+- **AI & Media**: FFmpeg / ffprobe, Groq Whisper (`whisper-large-v3`), Google Gemini (`google-genai` SDK, default `gemini-2.5-flash`, env-configurable), `pdfplumber`, `python-docx`.
 - **Security**: JWT (RS256/EdDSA or HS256 short-lived access + rotated opaque refresh tokens), Argon2id password hashing, RBAC (`admin`, `recruiter`, `interviewer`, `candidate`), audit logging.
-- **Deployment**: Docker, Docker Compose (local), Nginx reverse proxy, AWS (ECS Fargate / EC2, RDS PostgreSQL, ElastiCache Redis, S3, CloudWatch), GitHub Actions CI/CD.
+- **Deployment**: Docker, Docker Compose (local), Nginx reverse proxy, AWS (**EC2** for initial deployment in Docker-compatible topology for future migration to **ECS Fargate**, RDS PostgreSQL, ElastiCache Redis, S3, CloudWatch), GitHub Actions CI/CD.
 
 ---
 

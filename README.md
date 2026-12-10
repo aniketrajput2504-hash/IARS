@@ -1,7 +1,7 @@
 # Interview Intelligence & Analysis System (IARS)
 
-> **Current Project Status**: **Phase 0 Complete (Documentation & Architecture)**  
-> Application source code has **not** been modified or deployed yet. Phase 1 begins upon architecture approval.
+> **Current Project Status**: **Phase 1 Complete — Core Infrastructure & PostgreSQL Schema (Awaiting Phase 2 Approval)**  
+> Phase 0 documentation and Phase 1 (`P1-T1`–`P1-T5`: modular `backend/app/` skeleton, 11 SQLAlchemy models, Alembic initial schema, `/api/v1/health`, and `docker-compose.yml`) are complete. Preliminary unit/SQLite/mocked-Redis tests pass; live PostgreSQL/Redis/Docker verification remains pending until local services/Docker are available.
 
 IARS is an AI-powered Interview Intelligence platform designed to ingest candidate audio/video interviews and resumes, transcribe speech, extract linguistic/prosodic metrics and emotional cues, evaluate candidate responses against role rubrics using LLMs, and deliver structured hiring intelligence reports to recruiters, interviewers, and candidates.
 
@@ -41,6 +41,59 @@ flowchart LR
     Workers --> Gemini["Google Gemini API"]
     Workers --> SMTP["SMTP / AWS SES"]
 ```
+
+---
+
+## Quick Start & Setup Instructions
+
+### 1. Environment Configuration
+Copy the example environment file and populate local credentials (never commit `.env`):
+
+```bash
+cp backend/.env.example backend/.env
+```
+
+Key environment variables (defined in `backend/app/core/config.py`):
+- `DATABASE_URL` / `DATABASE_SYNC_URL`: PostgreSQL 16 async (`postgresql+asyncpg://...`) and sync (`postgresql+psycopg://...`) URLs
+- `REDIS_URL`: Redis 7 connection URL (`redis://localhost:6379/0`)
+- `GEMINI_MODEL`: Default `gemini-2.5-flash` (configurable via env var)
+- `CORS_ALLOWED_ORIGINS`: Comma-separated or JSON list of allowed frontend origins (wildcard `*` rejected in `production`)
+
+### 2. Local Docker Compose (Recommended)
+Starts PostgreSQL 16, Redis 7, runs `alembic upgrade head`, and launches FastAPI on port `8000`:
+
+```bash
+docker compose up --build
+```
+
+Verify readiness:
+```bash
+curl http://localhost:8000/api/v1/health
+```
+
+### 3. Local Python Virtual Environment & Testing
+```bash
+cd backend
+python -m venv ../.venv
+# Windows PowerShell: ..\.venv\Scripts\Activate.ps1
+# Linux/macOS: source ../.venv/bin/activate
+pip install -e ".[dev]"
+alembic upgrade head
+uvicorn app.main:app --reload
+```
+
+Run unit, lint, and integration tests:
+```bash
+cd backend
+pytest
+ruff check app tests
+mypy app
+```
+
+> **Note on Preliminary Testing**: When local Docker/PostgreSQL/Redis services are unavailable, unit and preliminary tests run against in-memory/temp SQLite and mocked Redis (`TEST_POSTGRES_URL` enables live PostgreSQL migration tests).
+
+### 4. Unified Error Handling
+All `/api/v1/*` endpoints return a standardized JSON error envelope (`backend/app/core/exceptions.py`) with `error.code`, `error.message`, `error.details`, `error.request_id` (propagated via `X-Request-ID`), and UTC `error.timestamp`.
 
 ---
 

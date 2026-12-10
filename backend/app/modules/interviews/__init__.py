@@ -1,0 +1,1 @@
+"""Interviews domain module."""

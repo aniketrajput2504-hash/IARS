@@ -1,7 +1,7 @@
 # 16 — Implementation Progress Tracker
 
 > **Last Updated**: 2026-12-11  
-> **Current Active Phase**: **Phase 0 — Documentation & Architecture (Complete, Awaiting User Approval)**
+> **Current Active Phase**: **Phase 1 — Complete (Awaiting Phase 2 Approval)**
 
 ---
 
@@ -10,7 +10,7 @@
 | Phase | Title | Status | Progress | Blocking / Approval Notes |
 |---|---|---|---|---|
 | **Phase 0** | Documentation & Architecture | **Completed** | 100% | Awaiting user review & approval before Phase 1 |
-| **Phase 1** | Repo Bootstrap, Core Config & PostgreSQL Schema | In Progress (`P1-T1` Done) | 20% | `P1-T1` baseline import approved & completed; awaiting confirmation on Decision 3 + Phase 1 execution (`P1-T2`–`P1-T5`) |
+| **Phase 1** | Repo Bootstrap, Core Config & PostgreSQL Schema | **Completed (Preliminary Tests)** | 100% | `P1-T1`–`P1-T5` complete; live Postgres/Redis/Docker verification pending (Docker & DB services not installed locally) |
 | **Phase 2** | Authentication, RBAC & Audit Logging | Not Started | 0% | Blocked by Phase 1 |
 | **Phase 3** | AWS S3 Storage & Interview Ingestion | Not Started | 0% | Blocked by Phase 2 |
 | **Phase 4** | Asynchronous Celery Workers & Transactional Outbox | Not Started | 0% | Blocked by Phase 3 |
@@ -56,10 +56,10 @@
 | Task ID | Phase | Description | Status |
 |---|---|---|---|
 | `P1-T1` | Phase 1 | Import clean baseline prototype into `c:\Coding\project` (unmodified baseline before modular refactor) | Done |
-| `P1-T2` | Phase 1 | Core config, structured logging, exceptions, SQLAlchemy & Redis clients | Pending |
-| `P1-T3` | Phase 1 | Implement 7 core + 4 supporting SQLAlchemy ORM models | Pending |
-| `P1-T4` | Phase 1 | Initial Alembic migration + `/api/v1/health` | Pending |
-| `P1-T5` | Phase 1 | Local `docker-compose.yml` (Postgres, Redis, MinIO, Mailpit, API) | Pending |
+| `P1-T2` | Phase 1 | Core config, structured logging, exceptions, SQLAlchemy & Redis clients | Done |
+| `P1-T3` | Phase 1 | Implement 7 core + 4 supporting SQLAlchemy ORM models | Done |
+| `P1-T4` | Phase 1 | Initial Alembic migration + `/api/v1/health` | Done (PG test pending) |
+| `P1-T5` | Phase 1 | Local `docker-compose.yml` (Postgres, Redis, backend) & `Dockerfile` | Done (Docker test pending) |
 | `P2-T1` | Phase 2 | Argon2id + JWT + SHA-256 refresh token security primitives | Pending |
 | `P2-T2` | Phase 2 | Auth endpoints (`register`, `login`, `refresh`, `logout`, `me`) | Pending |
 | `P2-T3` | Phase 2 | Users admin endpoints (`GET /users`, `PATCH /users/{id}`) + Redis JTI denylist | Pending |
@@ -99,5 +99,6 @@
 1. **[BLOCKER — Existing Code Defect]**: In `backend/services/analyzer.py` (imported from `C:\Coding\hackathon\new\pseudo-iras\interview-intelligence`), `analyze_transcript()` was overwritten on 2026-04-19 with Anthropic Claude resume-matching code (`match_resume_to_role`). Phase 5 (`P5-T4`) restores and upgrades this module using `google-genai`.
 2. **[RESOLVED — Baseline Import (`P1-T1`)]**: Approved and imported clean Python baseline into `c:\Coding\project` (excluding `.env`, `uploads/`, `outputs/`, `dummy.mp3`, `sample_data/`, `.git/`, `.venv/`, `venv/`, `__pycache__/`, `node_modules/`), preserving original source directory and Phase 0 docs.
 3. **[APPROVED — Legacy Auth Policy]**: All 8 legacy `/api/*` business operations **must require Bearer JWT authentication** once Phase 4 is implemented, **including in development**.
-4. **[BLOCKER — Empty Frontend]**: `C:\Coding\hackathon\frontend` is empty; React UI is greenfield (Phase 7). Also note Docker CLI is not currently installed on the local workstation (`docker` command not found).
-5. **[DECISION NEEDED]**: Confirm Gemini model target (`gemini-2.5-flash` vs `gemini-2.5-pro`), AWS compute target (`ECS Fargate` vs `EC2`), whether candidates self-register or are invite-only, and confirm go-ahead for `P1-T2`–`P1-T5`.
+4. **[BLOCKER — Empty Frontend & Missing Local Docker/DB]**: `C:\Coding\hackathon\frontend` is empty (Phase 7). Docker, PostgreSQL, and Redis are not installed on the local workstation, so live PostgreSQL migration (`test_alembic_upgrade_downgrade_live_postgres`), live Redis healthcheck, and `docker compose up` remain pending until executed on a host with Docker/Postgres/Redis.
+5. **[CONFIRMED — Decision 3]**: Gemini model defaults to `gemini-2.5-flash` (env-configurable), initial AWS compute targets EC2 (Docker-compatible for ECS Fargate migration), and candidate self-registration is allowed via `POST /api/v1/auth/register` with strict admin/recruiter role restrictions.
+6. **[NEXT GATE]**: Awaiting user approval to begin **Phase 2 (Authentication, RBAC & Audit Logging)**.

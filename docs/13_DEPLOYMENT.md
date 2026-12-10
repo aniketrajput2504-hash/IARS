@@ -1,7 +1,7 @@
 # 13 — Deployment & CI/CD Architecture
 
 > **Current Prototype State**: Local `uvicorn main:app --reload` with no Dockerfile, no Nginx config, no CI/CD, and no cloud infrastructure.  
-> **Target State**: Multi-container **Docker** packaging, **Nginx** reverse proxy, **AWS** production topology (ECS Fargate + RDS PostgreSQL + ElastiCache Redis + S3 + CloudFront), and **GitHub Actions** CI/CD.
+> **Target State**: Multi-container **Docker** packaging, **Nginx** reverse proxy, **AWS** production topology (**EC2** initial Docker deployment designed for seamless migration to **ECS Fargate** + RDS PostgreSQL + ElastiCache Redis + S3 + CloudFront), and **GitHub Actions** CI/CD.
 
 ---
 
@@ -33,10 +33,10 @@ flowchart TB
             NAT["NAT Gateway"]
         end
 
-        subgraph PrivateAppSubnets["Private App Subnets (ECS Fargate)"]
-            NginxECS["Nginx + FastAPI API Tasks (Auto-Scaled)"]
-            MediaWorker["Celery Media Workers (FFmpeg)"]
-            AIWorker["Celery AI Workers (Whisper / Gemini)"]
+        subgraph PrivateAppSubnets["Private App Subnets (Docker on EC2 -> Future ECS Fargate)"]
+            NginxECS["Nginx + FastAPI API Container"]
+            MediaWorker["Celery Media Worker (FFmpeg)"]
+            AIWorker["Celery AI Worker (Whisper / Gemini)"]
             BeatECS["Celery Beat + Outbox Relay"]
         end
 
