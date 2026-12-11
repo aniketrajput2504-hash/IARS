@@ -38,13 +38,16 @@ class Settings(BaseSettings):
     # Redis
     redis_url: str = "redis://localhost:6379/0"
 
-    # Auth (used in Phase 2+)
+    # Auth (Phase 2)
     jwt_algorithm: str = "HS256"
-    jwt_secret_key: str = "change-me-in-production-use-32-plus-byte-secret"
+    jwt_secret_key: str = "dev-only-insecure-secret-key-change-before-prod-32bytes"
     jwt_issuer: str = "iars-api"
     jwt_audience: str = "iars-clients"
     access_token_expire_minutes: int = 15
     refresh_token_expire_days: int = 7
+    auth_rate_limit_max_requests: int = 5
+    auth_rate_limit_window_seconds: int = 60
+    cookie_secure: bool = False
 
     # AI Providers (configurable via env vars; Decision 3 default = gemini-2.5-flash)
     gemini_model: str = "gemini-2.5-flash"
@@ -69,6 +72,18 @@ class Settings(BaseSettings):
         env = info.data.get("environment", "development")
         if env == "production" and "*" in value:
             raise ValueError("Wildcard CORS origin '*' is not permitted in production.")
+        return value
+
+    @field_validator("jwt_secret_key")
+    @classmethod
+    def _validate_jwt_secret_in_deployed_envs(cls, value: str, info) -> str:
+        env = info.data.get("environment", "development")
+        if env in {"staging", "production"} and (
+            len(value) < 32 or "change-me" in value or "dev-only" in value
+        ):
+            raise ValueError(
+                "JWT_SECRET_KEY must be >= 32 characters and non-default in staging/production."
+            )
         return value
 
 

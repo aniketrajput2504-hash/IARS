@@ -16,6 +16,8 @@ dependencies = [
     "psycopg[binary]>=3.2.0",
     "redis>=5.2.0",
     "structlog>=24.4.0",
+    "argon2-cffi>=23.1.0",
+    "pyjwt>=2.9.0",
     "google-genai>=1.0.0",
     "groq>=0.11.0",
     "pydub>=0.25.1",
@@ -61,6 +63,15 @@ src = ["app", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = [
+    "fastapi.Depends",
+    "fastapi.Query",
+    "fastapi.Cookie",
+    "fastapi.Security",
+    "app.modules.auth.dependencies.require_roles",
+]
 
 [tool.mypy]
 python_version = "3.12"

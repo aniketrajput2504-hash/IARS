@@ -21,12 +21,14 @@ class IARSError(Exception):
         code: str = "INTERNAL_ERROR",
         status_code: int = status.HTTP_500_INTERNAL_SERVER_ERROR,
         details: Any = None,
+        headers: dict[str, str] | None = None,
     ) -> None:
         super().__init__(message)
         self.message = message
         self.code = code
         self.status_code = status_code
         self.details = details
+        self.headers = headers
 
 
 class NotFoundError(IARSError):
@@ -53,6 +55,21 @@ class BadRequestError(IARSError):
     def __init__(self, message: str, code: str = "BAD_REQUEST", details: Any = None) -> None:
         super().__init__(
             message, code=code, status_code=status.HTTP_400_BAD_REQUEST, details=details
+        )
+
+
+class TooManyRequestsError(IARSError):
+    def __init__(
+        self,
+        message: str = "Rate limit exceeded. Please retry later.",
+        *,
+        retry_after_seconds: int = 60,
+    ) -> None:
+        super().__init__(
+            message,
+            code="RATE_LIMIT_EXCEEDED",
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            headers={"Retry-After": str(retry_after_seconds)},
         )
 
 
@@ -83,6 +100,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         req_id = getattr(request.state, "request_id", None)
         return JSONResponse(
             status_code=exc.status_code,
+            headers=exc.headers,
             content=build_error_payload(
                 code=exc.code,
                 message=exc.message,

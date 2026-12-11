@@ -1,7 +1,7 @@
 # 16 — Implementation Progress Tracker
 
 > **Last Updated**: 2026-12-11  
-> **Current Active Phase**: **Phase 1 — Complete (Awaiting Phase 2 Approval)**
+> **Current Active Phase**: **Phase 2 — Implementation Complete (Preliminary Tests Passing; Integration Verification Pending; Awaiting Phase 3 Approval)**
 
 ---
 
@@ -10,8 +10,8 @@
 | Phase | Title | Status | Progress | Blocking / Approval Notes |
 |---|---|---|---|---|
 | **Phase 0** | Documentation & Architecture | **Completed** | 100% | Awaiting user review & approval before Phase 1 |
-| **Phase 1** | Repo Bootstrap, Core Config & PostgreSQL Schema | **Completed (Preliminary Tests)** | 100% | `P1-T1`–`P1-T5` complete; live Postgres/Redis/Docker verification pending (Docker & DB services not installed locally) |
-| **Phase 2** | Authentication, RBAC & Audit Logging | Not Started | 0% | Blocked by Phase 1 |
+| **Phase 1** | Repo Bootstrap, Core Config & PostgreSQL Schema | **Implementation Complete — Integration Verification Pending** | 100% | `P1-T1`–`P1-T5` implemented; live PostgreSQL 16, Redis 7 & Docker verification remain open |
+| **Phase 2** | Authentication, RBAC & Audit Logging | **Implementation Complete — Preliminary Tests Passing** | 100% | `P2-T1`–`P2-T5` implemented & verified on SQLite + FakeRedis; live PG/Redis integration pending |
 | **Phase 3** | AWS S3 Storage & Interview Ingestion | Not Started | 0% | Blocked by Phase 2 |
 | **Phase 4** | Asynchronous Celery Workers & Transactional Outbox | Not Started | 0% | Blocked by Phase 3 |
 | **Phase 5** | AI Pipeline Stabilization & Upgrades | Not Started | 0% | Blocked by Phase 4 (`analyzer.py` defect tracked) |
@@ -60,11 +60,11 @@
 | `P1-T3` | Phase 1 | Implement 7 core + 4 supporting SQLAlchemy ORM models | Done |
 | `P1-T4` | Phase 1 | Initial Alembic migration + `/api/v1/health` | Done (PG test pending) |
 | `P1-T5` | Phase 1 | Local `docker-compose.yml` (Postgres, Redis, backend) & `Dockerfile` | Done (Docker test pending) |
-| `P2-T1` | Phase 2 | Argon2id + JWT + SHA-256 refresh token security primitives | Pending |
-| `P2-T2` | Phase 2 | Auth endpoints (`register`, `login`, `refresh`, `logout`, `me`) | Pending |
-| `P2-T3` | Phase 2 | Users admin endpoints (`GET /users`, `PATCH /users/{id}`) + Redis JTI denylist | Pending |
-| `P2-T4` | Phase 2 | Audit log writer + `GET /api/v1/audit-logs` | Pending |
-| `P2-T5` | Phase 2 | RBAC role dependencies & `interview_assignments` ownership checks | Pending |
+| `P2-T1` | Phase 2 | Argon2id + HS256 JWT + SHA-256 refresh token security primitives | Done |
+| `P2-T2` | Phase 2 | Auth endpoints (`register`, `login`, `refresh`, `logout`, `me`) + rate limiting | Done |
+| `P2-T3` | Phase 2 | Users admin endpoints (`GET /users`, `PATCH /users/{id}`) + Redis JTI/user revocation | Done |
+| `P2-T4` | Phase 2 | Audit log writer + `GET /api/v1/audit-logs` | Done |
+| `P2-T5` | Phase 2 | RBAC role dependencies, `interview_assignments` (assign/revoke) & mandatory JWT on 8 legacy `/api/*` routes | Done |
 | `P3-T1` | Phase 3 | S3 storage client (presigned PUT/GET, streaming upload, prefix purge) | Pending |
 | `P3-T2` | Phase 3 | Interview presign & upload endpoints | Pending |
 | `P3-T3` | Phase 3 | Interview list, detail, delete & assignment endpoints | Pending |
@@ -99,6 +99,6 @@
 1. **[BLOCKER — Existing Code Defect]**: In `backend/services/analyzer.py` (imported from `C:\Coding\hackathon\new\pseudo-iras\interview-intelligence`), `analyze_transcript()` was overwritten on 2026-04-19 with Anthropic Claude resume-matching code (`match_resume_to_role`). Phase 5 (`P5-T4`) restores and upgrades this module using `google-genai`.
 2. **[RESOLVED — Baseline Import (`P1-T1`)]**: Approved and imported clean Python baseline into `c:\Coding\project` (excluding `.env`, `uploads/`, `outputs/`, `dummy.mp3`, `sample_data/`, `.git/`, `.venv/`, `venv/`, `__pycache__/`, `node_modules/`), preserving original source directory and Phase 0 docs.
 3. **[APPROVED — Legacy Auth Policy]**: All 8 legacy `/api/*` business operations **must require Bearer JWT authentication** once Phase 4 is implemented, **including in development**.
-4. **[BLOCKER — Empty Frontend & Missing Local Docker/DB]**: `C:\Coding\hackathon\frontend` is empty (Phase 7). Docker, PostgreSQL, and Redis are not installed on the local workstation, so live PostgreSQL migration (`test_alembic_upgrade_downgrade_live_postgres`), live Redis healthcheck, and `docker compose up` remain pending until executed on a host with Docker/Postgres/Redis.
-5. **[CONFIRMED — Decision 3]**: Gemini model defaults to `gemini-2.5-flash` (env-configurable), initial AWS compute targets EC2 (Docker-compatible for ECS Fargate migration), and candidate self-registration is allowed via `POST /api/v1/auth/register` with strict admin/recruiter role restrictions.
-6. **[NEXT GATE]**: Awaiting user approval to begin **Phase 2 (Authentication, RBAC & Audit Logging)**.
+4. **[OPEN — Pending Live PostgreSQL 16, Redis 7 & Docker Verification]**: Docker, PostgreSQL 16, and Redis 7 are not installed on the local workstation. Live `0001_initial_schema` PostgreSQL verification (`test_alembic_upgrade_downgrade_live_postgres`), live Redis rate-limiting/JTI revocation, and `docker compose up --build` remain open tasks before declaring production readiness.
+5. **[CONFIRMED — Phase 2 Scope]**: Active Phase 2 roles implemented (`candidate`, `interviewer`, `admin`; `recruiter` remains reserved in DB check constraint), mandatory HS256 Bearer JWT enforced across all 8 legacy `/api/*` compatibility operations in every environment including development, and `backend/services/analyzer.py` retained untouched for Phase 5 (`P5-T4`).
+6. **[NEXT GATE]**: Awaiting user approval to begin **Phase 3 (AWS S3 Storage & Interview Ingestion: `P3-T1`–`P3-T4`)**.

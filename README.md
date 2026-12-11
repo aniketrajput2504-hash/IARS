@@ -1,7 +1,7 @@
 # Interview Intelligence & Analysis System (IARS)
 
-> **Current Project Status**: **Phase 1 Complete — Core Infrastructure & PostgreSQL Schema (Awaiting Phase 2 Approval)**  
-> Phase 0 documentation and Phase 1 (`P1-T1`–`P1-T5`: modular `backend/app/` skeleton, 11 SQLAlchemy models, Alembic initial schema, `/api/v1/health`, and `docker-compose.yml`) are complete. Preliminary unit/SQLite/mocked-Redis tests pass; live PostgreSQL/Redis/Docker verification remains pending until local services/Docker are available.
+> **Current Project Status**: **Phase 2 Complete (Preliminary Tests) — Awaiting Phase 3 Approval**  
+> Phase 0 (Documentation), Phase 1 (`P1-T1`–`P1-T5`: Implementation Complete — Integration Verification Pending), and Phase 2 (`P2-T1`–`P2-T5`: Argon2id, HS256 JWT, rotated refresh tokens, RBAC, audit logging, and mandatory JWT on all 8 legacy `/api/*` routes) are complete. Preliminary unit/SQLite/FakeRedis tests pass; live PostgreSQL 16, Redis 7, and Docker verification remain open.
 
 IARS is an AI-powered Interview Intelligence platform designed to ingest candidate audio/video interviews and resumes, transcribe speech, extract linguistic/prosodic metrics and emotional cues, evaluate candidate responses against role rubrics using LLMs, and deliver structured hiring intelligence reports to recruiters, interviewers, and candidates.
 

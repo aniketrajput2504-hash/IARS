@@ -1,7 +1,7 @@
 # 07 — Authorization Design (RBAC & Resource Scoping)
 
 > **Current Prototype State**: **None**. Any caller can list, read, email, or delete any `session_id`.  
-> **Target State**: Role-Based Access Control (**RBAC**) across 4 roles (`admin`, `recruiter`, `interviewer`, `candidate`) combined with **resource ownership and `interview_assignments` checks**.
+> **Phase 2 Implementation State**: Role-Based Access Control (**RBAC**) implemented for the three active Phase 2 roles (`admin`, `interviewer`, `candidate`) with resource ownership and `interview_assignments` checks (`recruiter` remains reserved in the Phase 0 schema check constraint for future expansion if needed).
 
 ---
 

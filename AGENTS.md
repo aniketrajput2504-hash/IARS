@@ -1,7 +1,7 @@
 # AGENTS.md — Engineering & AI Agent Guidelines
 
 > **Scope**: Governing instructions for human engineers and autonomous coding agents working on the **Interview Intelligence & Analysis System (IARS)**.  
-> **Current Phase**: Phase 1 (Repository Bootstrap, Core Config & PostgreSQL Schema) — **Phase 0 complete; Phase 1 (`P1-T1`–`P1-T5`) approved.**
+> **Current Phase**: Phase 2 Complete (Preliminary Tests Passing; Phase 1 Live PG/Redis/Docker Verification Pending) — **Awaiting approval for Phase 3.**
 
 ---
 
