@@ -305,7 +305,7 @@ Persists uploaded resumes, extracted text, and ATS/interview alignment scores.
 - **Indexes**: `INDEX (interview_id)`, `INDEX (uploaded_by, created_at DESC)`.
 
 ### 2.7 `tasks`
-Tracks asynchronous Celery job lifecycle, stage progress, retries, and idempotency.
+Tracks asynchronous Celery job lifecycle, stage progress, worker leases, and idempotency (`0001_initial_schema` + `0002_phase4_tasks_leases`).
 - **Columns**:
   - `id` (`UUID`, PK)
   - `interview_id` (`UUID`, FK -> `interviews.id` `ON DELETE CASCADE`, nullable)
@@ -313,18 +313,21 @@ Tracks asynchronous Celery job lifecycle, stage progress, retries, and idempoten
   - `task_type` (`VARCHAR(48)`, `NOT NULL`, `CHECK (task_type IN ('interview_analysis','resume_match','email_report','s3_purge'))`)
   - `celery_task_id` (`VARCHAR(128)`, `UNIQUE`, nullable)
   - `idempotency_key` (`VARCHAR(128)`, `UNIQUE`, nullable)
-  - `status` (`VARCHAR(32)`, `NOT NULL`, `CHECK (status IN ('queued','processing','completed','failed','dead_lettered','cancelled'))`)
-  - `current_stage` (`VARCHAR(64)`, nullable — e.g. `audio_extraction`, `transcription`, `metrics`, `emotion`, `ai_scoring`, `report_build`)
+  - `status` (`VARCHAR(32)`, `NOT NULL`, `CHECK (status IN ('queued','processing','retrying','completed','failed','dead_lettered','cancelled'))`)
+  - `current_stage` (`VARCHAR(64)`, nullable)
   - `progress_pct` (`INTEGER`, `NOT NULL`, default `0`, `CHECK (progress_pct BETWEEN 0 AND 100)`)
   - `attempt_count` (`INTEGER`, `NOT NULL`, default `0`)
   - `max_attempts` (`INTEGER`, `NOT NULL`, default `3`)
+  - `worker_id` (`VARCHAR(128)`, nullable)
+  - `heartbeat_at` (`TIMESTAMPTZ`, nullable)
+  - `lease_expires_at` (`TIMESTAMPTZ`, nullable)
   - `error_message` (`TEXT`, nullable)
   - `metadata_json` (`JSONB`, `NOT NULL`, default `'{}'::jsonb`)
   - `started_at` (`TIMESTAMPTZ`, nullable)
   - `completed_at` (`TIMESTAMPTZ`, nullable)
   - `created_at` (`TIMESTAMPTZ`, `NOT NULL`)
   - `updated_at` (`TIMESTAMPTZ`, `NOT NULL`)
-- **Indexes**: `INDEX (interview_id, created_at DESC)`, `INDEX (status, updated_at)`.
+- **Indexes**: `INDEX (interview_id, created_at DESC)`, `INDEX (status, updated_at)`, `INDEX ix_tasks_processing_lease (lease_expires_at) WHERE status = 'processing'`, `UNIQUE INDEX uq_tasks_active_interview_type (interview_id, task_type) WHERE interview_id IS NOT NULL AND status IN ('queued','processing','retrying')`.
 
 ---
 
@@ -346,9 +349,9 @@ Append-only security and compliance audit trail.
 - **Indexes**: `INDEX (actor_id, created_at DESC)`, `INDEX (resource_type, resource_id)`, `INDEX (action, created_at DESC)`.
 
 ### 3.4 `outbox_events`
-Implements the **Transactional Outbox** pattern so domain writes and Celery broker dispatches are atomic.
-- **Columns**: `id` (UUID PK), `aggregate_type` (VARCHAR(48)), `aggregate_id` (UUID), `event_type` (VARCHAR(64)), `queue_name` (VARCHAR(32)), `payload_json` (JSONB), `status` (`VARCHAR(24)` `CHECK (status IN ('pending','dispatched','failed'))`), `retry_count` (INTEGER default 0), `last_error` (TEXT nullable), `available_at` (TIMESTAMPTZ default `now()`), `processed_at` (TIMESTAMPTZ nullable), `created_at` (TIMESTAMPTZ default `now()`).
-- **Indexes**: Partial index `INDEX idx_outbox_pending ON outbox_events (available_at, created_at) WHERE status = 'pending'`.
+Implements the **Transactional Outbox** pattern with lease-based claims (`0001_initial_schema` + `0002_phase4_tasks_leases`) so domain writes and Celery broker dispatches are atomic and crash-safe.
+- **Columns**: `id` (UUID PK), `aggregate_type` (VARCHAR(48)), `aggregate_id` (UUID), `event_type` (VARCHAR(64)), `queue_name` (VARCHAR(32)), `payload_json` (JSONB), `status` (`VARCHAR(24)` `CHECK (status IN ('pending','claimed','dispatched','failed'))`), `claimed_by` (VARCHAR(128) nullable), `claimed_at` (TIMESTAMPTZ nullable), `claim_expires_at` (TIMESTAMPTZ nullable), `retry_count` (INTEGER default 0), `last_error` (TEXT nullable), `available_at` (TIMESTAMPTZ default `now()`), `processed_at` (TIMESTAMPTZ nullable), `created_at` (TIMESTAMPTZ default `now()`).
+- **Indexes**: Partial index `ix_outbox_events_pending (available_at, created_at) WHERE status = 'pending'`, partial index `ix_outbox_events_claimed_expires (claim_expires_at) WHERE status = 'claimed'`.
 
 ---
 

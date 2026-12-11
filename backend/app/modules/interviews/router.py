@@ -22,6 +22,8 @@ from app.modules.interviews.schemas import (
     UploadConfirmRequest,
 )
 from app.modules.interviews.service import InterviewService
+from app.modules.tasks.schemas import AnalyzeAcceptedResponse, AnalyzeInterviewRequest
+from app.modules.tasks.service import TaskService
 from app.modules.users.models import User
 from app.shared.storage.s3_client import S3StorageService, get_storage_service
 
@@ -140,6 +142,36 @@ async def upload_interview(
     raise BadRequestError(
         "Unsupported Content-Type. Use multipart/form-data or application/json.",
         code="UNSUPPORTED_CONTENT_TYPE",
+    )
+
+
+@router.post(
+    "/{session_id}/analyze",
+    response_model=AnalyzeAcceptedResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def analyze_interview(
+    session_id: uuid.UUID,
+    request: Request,
+    payload: AnalyzeInterviewRequest | None = None,
+    actor: User = Depends(require_roles("admin", "interviewer")),
+    session: AsyncSession = Depends(get_db_session),
+) -> AnalyzeAcceptedResponse:
+    """Queue asynchronous interview analysis atomically via transactional outbox."""
+    ip_address = request.client.host if request.client else None
+    req_payload = payload or AnalyzeInterviewRequest()
+    task, _ = await TaskService(session).submit_interview_analysis(
+        session_id=session_id,
+        payload=req_payload,
+        actor=actor,
+        ip_address=ip_address,
+    )
+    return AnalyzeAcceptedResponse(
+        task_id=task.id,
+        session_id=session_id,
+        status=task.status,
+        progress=task.progress_pct,
+        message=f"Analysis queued. Poll /api/v1/tasks/{task.id}.",
     )
 
 

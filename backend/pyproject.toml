@@ -19,6 +19,7 @@ dependencies = [
     "argon2-cffi>=23.1.0",
     "pyjwt>=2.9.0",
     "boto3>=1.35.0",
+    "celery>=5.4.0",
     "google-genai>=1.0.0",
     "groq>=0.11.0",
     "pydub>=0.25.1",
@@ -56,6 +57,7 @@ markers = [
     "postgres: integration tests requiring a live PostgreSQL instance",
     "redis: integration tests requiring a live Redis instance",
     "minio: integration tests requiring a live MinIO/S3 instance",
+    "celery_live: integration tests requiring live Celery workers, Redis, and PostgreSQL",
 ]
 
 [tool.ruff]

@@ -1,7 +1,7 @@
 # Interview Intelligence & Analysis System (IARS)
 
-> **Current Project Status**: **Phase 3 Complete (Preliminary Tests Passing) — Awaiting Phase 4 Approval**  
-> Phase 0 (Documentation), Phase 1 (Core & PostgreSQL Schema — Integration Verification Pending), Phase 2 (Authentication, RBAC & Audit Logging), and Phase 3 (`P3-T1`–`P3-T4`: AWS S3 / MinIO storage, presigned & streaming multipart uploads, interview CRUD/pagination/media retrieval, and legacy `/api/upload/` + `/api/dashboard/*` integration) are complete. Preliminary SQLite, `FakeRedis`, and `FakeBotoS3Client` tests pass; live PostgreSQL 16, Redis 7, MinIO, and Docker verification remain open.
+> **Current Project Status**: **Phase 4 — IMPLEMENTATION COMPLETE — LIVE INTEGRATION VERIFICATION BLOCKED (Awaiting Phase 5 Review)**  
+> Phase 0 (Documentation), Phase 1 (Core & PostgreSQL Schema), Phase 2 (Authentication, RBAC & Audit Logging), Phase 3 (AWS S3 / MinIO Storage & Interview Ingestion), and Phase 4 (`P4-T1`–`P4-T4`: Celery 5 queues, independent Transactional Outbox relay, `/analyze` `202` + task polling/retry, legacy `/api/analyze/`, maintenance/reaper workers, and extended Docker Compose) are implemented and pass preliminary SQLite/mocked tests; live Docker, PostgreSQL 16, Redis 7, MinIO, and distributed Celery verification remain blocked locally.
 
 IARS is an AI-powered Interview Intelligence platform designed to ingest candidate audio/video interviews and resumes, transcribe speech, extract linguistic/prosodic metrics and emotional cues, evaluate candidate responses against role rubrics using LLMs, and deliver structured hiring intelligence reports to recruiters, interviewers, and candidates.
 
@@ -60,9 +60,10 @@ Key environment variables (defined in `backend/app/core/config.py`):
 - `CORS_ALLOWED_ORIGINS`: Comma-separated or JSON list of allowed frontend origins (wildcard `*` rejected in `production`)
 - `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT_URL`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `S3_USE_PATH_STYLE`: AWS S3 or local MinIO object storage settings
 - `MAX_INTERVIEW_UPLOAD_BYTES`, `UPLOAD_CHUNK_SIZE_BYTES`, `S3_PRESIGN_UPLOAD_EXPIRE_SECONDS`, `S3_PRESIGN_DOWNLOAD_EXPIRE_SECONDS`: Upload limits and presigned URL TTLs
+- `CELERY_BROKER_URL`, `CELERY_RESULT_BACKEND`, `CELERY_WORKER_CONCURRENCY`, `OUTBOX_POLL_INTERVAL_SECONDS`, `TASK_LEASE_TTL_SECONDS`, `WORKER_TEMP_DIR`: Celery 5, Redis broker, outbox relay, and maintenance worker settings
 
 ### 2. Local Docker Compose (Recommended)
-Starts PostgreSQL 16, Redis 7, MinIO (auto-creating private bucket `iars-dev-media`), runs `alembic upgrade head`, and launches FastAPI on port `8000`:
+Starts PostgreSQL 16, Redis 7, MinIO (auto-creating private bucket `iars-dev-media`), runs `alembic upgrade head`, and launches FastAPI, `outbox-relay`, `worker-media`, `worker-ai`, `worker-maintenance`, and `beat`:
 
 ```bash
 docker compose up --build

@@ -67,6 +67,25 @@ class Settings(BaseSettings):
     max_interview_upload_bytes: int = 500 * 1024 * 1024  # 500 MB
     upload_chunk_size_bytes: int = 8 * 1024 * 1024  # 8 MiB multipart part size
 
+    # Celery & Outbox (Phase 4)
+    celery_broker_url: str = "redis://localhost:6379/0"
+    celery_result_backend: str = "redis://localhost:6379/1"
+    celery_worker_concurrency: int = 2
+    celery_soft_time_limit_seconds: int = 300
+    celery_time_limit_seconds: int = 360
+    celery_media_soft_time_limit_seconds: int = 600
+    celery_media_time_limit_seconds: int = 660
+    celery_task_max_retries: int = 3
+    outbox_poll_interval_seconds: float = 1.0
+    outbox_claim_ttl_seconds: int = 60
+    outbox_batch_size: int = 25
+    outbox_max_retries: int = 10
+    task_lease_ttl_seconds: int = 300
+    stuck_task_reap_interval_seconds: int = 60
+    pending_upload_stale_hours: int = 2
+    worker_temp_dir: str = "/tmp/iars-workers"
+    worker_temp_max_age_seconds: int = 3600
+
     @field_validator("cors_allowed_origins", mode="before")
     @classmethod
     def _parse_cors_origins(cls, value: str | list[str]) -> list[str]:

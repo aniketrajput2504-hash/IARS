@@ -53,3 +53,7 @@
 - **Upload & Object Storage Hardening (Phase 3 Implemented)**:
   - Server-controlled partitioned `s3_key` generation; filenames containing `/`, `\`, `..`, or null bytes are rejected (`INVALID_FILENAME`).
   - Extension allowlist, MIME type validation, size limits (`MAX_INTERVIEW_UPLOAD_BYTES`), and container magic-byte inspection (`validate_magic_bytes`) reject disguised binaries/PDFs and clean up invalid S3 objects immediately.
+- **Async Task & Worker Hardening (Phase 4 Implemented)**:
+  - Task polling (`GET /api/v1/tasks/{task_id}`) and retries (`POST /api/v1/tasks/{task_id}/retry`) enforce `InterviewAccessChecker` and role guards (`403 RESOURCE_ACCESS_DENIED` audited).
+  - Error messages persisted in `tasks.error_message` and `outbox_events.last_error` pass through `sanitize_error_message()` to strip embedded URL credentials and cap length.
+  - Worker temporary cleanup (`cleanup_worker_temp_files_job`) resolves paths and restricts deletion strictly to `job_*` directories inside `WORKER_TEMP_DIR`.

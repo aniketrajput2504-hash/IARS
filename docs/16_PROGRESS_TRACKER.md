@@ -1,7 +1,7 @@
 # 16 — Implementation Progress Tracker
 
 > **Last Updated**: 2026-12-11  
-> **Current Active Phase**: **Phase 3 — Implementation Complete (Preliminary Tests Passing; Live Infrastructure Verification Blocked/Pending; Awaiting Phase 4 Approval)**
+> **Current Active Phase**: **Phase 4 — IMPLEMENTATION COMPLETE — LIVE INTEGRATION VERIFICATION BLOCKED (Awaiting Phase 5 Approval)**
 
 ---
 
@@ -13,7 +13,7 @@
 | **Phase 1** | Repo Bootstrap, Core Config & PostgreSQL Schema | **Implementation Complete — Integration Verification Pending** | 100% | `P1-T1`–`P1-T5` implemented; live PostgreSQL 16, Redis 7 & Docker verification remain open |
 | **Phase 2** | Authentication, RBAC & Audit Logging | **Implementation Complete — Preliminary Tests Passing** | 100% | `P2-T1`–`P2-T5` implemented & verified on SQLite + FakeRedis; live PG/Redis integration pending |
 | **Phase 3** | AWS S3 Storage & Interview Ingestion | **Implementation Complete — Preliminary Tests Passing** | 100% | `P3-T1`–`P3-T4` implemented & verified with SQLite + `FakeBotoS3Client`; live PG/Redis/MinIO/Docker gate pending |
-| **Phase 4** | Asynchronous Celery Workers & Transactional Outbox | Not Started | 0% | Blocked by Phase 3 |
+| **Phase 4** | Asynchronous Celery Workers & Transactional Outbox | **IMPLEMENTATION COMPLETE — LIVE INTEGRATION VERIFICATION BLOCKED** | 100% | `P4-T1`–`P4-T4` implemented & verified with preliminary mocked/SQLite tests; live PG/Redis/MinIO/Celery/Docker verification blocked locally |
 | **Phase 5** | AI Pipeline Stabilization & Upgrades | Not Started | 0% | Blocked by Phase 4 (`analyzer.py` defect tracked) |
 | **Phase 6** | Resume Matching & Async Email Delivery | Not Started | 0% | Blocked by Phase 5 |
 | **Phase 7** | React Frontend Application | Not Started | 0% | Blocked by Phase 6 |
@@ -69,10 +69,10 @@
 | `P3-T2` | Phase 3 | Interview presign & upload endpoints (JSON confirm + streaming multipart + magic-byte/path validation) | Done |
 | `P3-T3` | Phase 3 | Interview list (pagination/filtering), detail, authorized media GET URL, soft delete & assignment endpoints | Done |
 | `P3-T4` | Phase 3 | Legacy `/api/upload/` and `/api/dashboard/*` compatibility adapters wired to S3 + PostgreSQL with JWT | Done |
-| `P4-T1` | Phase 4 | Celery 5 app & multi-queue worker topology | Pending |
-| `P4-T2` | Phase 4 | Transactional Outbox relay & Beat fallback sweep | Pending |
-| `P4-T3` | Phase 4 | Analyze enqueue (`202`), task poll & task retry endpoints | Pending |
-| `P4-T4` | Phase 4 | Maintenance tasks (`s3_purge`, stale uploads, stuck task reaper) | Pending |
+| `P4-T1` | Phase 4 | Celery 5 app, Redis broker & 5-queue topology (`media`, `ai`, `notifications`, `maintenance`, `dlq`) | Done (Live Celery pending) |
+| `P4-T2` | Phase 4 | Independent Transactional Outbox relay, `FOR UPDATE SKIP LOCKED` + lease claim recovery | Done (Live PG/Redis pending) |
+| `P4-T3` | Phase 4 | `POST /analyze` (`202`), `GET /tasks/{task_id}`, `POST /tasks/{task_id}/retry`, state machine & legacy `/api/analyze/` | Done |
+| `P4-T4` | Phase 4 | Maintenance workers (`s3_purge`, stuck-task reaper, outbox recovery, temp cleanup) + Phase 5 AI ports + Compose | Done (Live worker pending) |
 | `P5-T1` | Phase 5 | Hardened FFmpeg/ffprobe wrapper + temp dir cleanup | Pending |
 | `P5-T2` | Phase 5 | Groq Whisper `verbose_json` timestamps + >24MB audio chunking | Pending |
 | `P5-T3` | Phase 5 | Fix `duration_seconds: 0.0` bug & real pause/WPM metrics | Pending |
@@ -99,6 +99,6 @@
 1. **[BLOCKER — Existing Code Defect]**: In `backend/services/analyzer.py` (imported from `C:\Coding\hackathon\new\pseudo-iras\interview-intelligence`), `analyze_transcript()` was overwritten on 2026-04-19 with Anthropic Claude resume-matching code (`match_resume_to_role`). Phase 5 (`P5-T4`) restores and upgrades this module using `google-genai`.
 2. **[RESOLVED — Baseline Import (`P1-T1`)]**: Approved and imported clean Python baseline into `c:\Coding\project` (excluding `.env`, `uploads/`, `outputs/`, `dummy.mp3`, `sample_data/`, `.git/`, `.venv/`, `venv/`, `__pycache__/`, `node_modules/`), preserving original source directory and Phase 0 docs.
 3. **[APPROVED — Legacy Auth Policy]**: All 8 legacy `/api/*` business operations **must require Bearer JWT authentication** once Phase 4 is implemented, **including in development**.
-4. **[OPEN — Infrastructure Verification Gate Blocked Locally]**: Docker, PostgreSQL 16, Redis 7, and MinIO are not installed on the local workstation. Live `0001_initial_schema` PostgreSQL verification (`test_alembic_upgrade_downgrade_live_postgres`), live Redis health/rate-limit/revocation checks, live MinIO upload/download/deletion (`test_live_minio_upload_head_presign_and_delete`), and `docker compose up --build` remain open until run on a host with Docker/Postgres/Redis/MinIO.
-5. **[CONFIRMED — Phase 3 Scope]**: S3/MinIO storage, presigned/multipart uploads, pagination/filtering, authorized media URLs, and legacy `/api/upload/` + `/api/dashboard/*` integration are complete using preliminary `FakeBotoS3Client` + SQLite + `FakeRedis` tests. Celery workers/transactional outbox are deferred to Phase 4, and `backend/services/analyzer.py` remains untouched for Phase 5 (`P5-T4`).
-6. **[NEXT GATE]**: Awaiting senior architect approval to begin **Phase 4 (Asynchronous Celery Workers & Transactional Outbox: `P4-T1`–`P4-T4`)**.
+4. **[OPEN — Infrastructure Verification Gate Blocked Locally]**: Docker, PostgreSQL 16, Redis 7, and MinIO are not installed on the local workstation. Live `0001`–`0002` PostgreSQL verification (`test_alembic_upgrade_downgrade_live_postgres`), concurrent `FOR UPDATE SKIP LOCKED` tests, live Redis health/rate-limit/revocation checks, live MinIO upload/download/deletion (`test_live_minio_upload_head_presign_and_delete`), live distributed Celery worker execution/crash recovery (`test_live_celery_worker_and_outbox_roundtrip`), and `docker compose up --build` remain open until run on a host with Docker/Postgres/Redis/MinIO.
+5. **[CONFIRMED — Phase 4 Scope]**: Celery 5, Redis configuration, `0002_phase4_tasks_leases` migration, independent `OutboxRelayService`, `/analyze` (`202`), `/tasks/{task_id}`, `/retry`, legacy `/api/analyze/`, maintenance/reaper tasks, Phase 5 AI boundary ports, and extended `docker-compose.yml` are complete. `backend/services/analyzer.py` remains untouched for Phase 5 (`P5-T4`).
+6. **[NEXT GATE]**: Awaiting senior architect review and approval to begin **Phase 5 (AI Pipeline Stabilization & Upgrades: `P5-T1`–`P5-T5`)**.

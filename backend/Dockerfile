@@ -19,7 +19,9 @@ COPY alembic.ini ./
 COPY pyproject.toml ./
 COPY app ./app
 
-RUN useradd --create-home --shell /bin/bash appuser && chown -R appuser:appuser /app
+RUN useradd --create-home --shell /bin/bash appuser \
+    && mkdir -p /tmp/iars-workers \
+    && chown -R appuser:appuser /app /tmp/iars-workers
 USER appuser
 
 EXPOSE 8000

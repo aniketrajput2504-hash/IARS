@@ -16,6 +16,7 @@ from app.modules.audit.router import router as audit_router
 from app.modules.auth.router import router as auth_router
 from app.modules.interviews.legacy_router import legacy_router
 from app.modules.interviews.router import router as interviews_router
+from app.modules.tasks.router import router as tasks_router
 from app.modules.users.router import router as users_router
 
 
@@ -104,6 +105,7 @@ def create_app(
     app.include_router(auth_router, prefix=cfg.api_v1_prefix)
     app.include_router(users_router, prefix=cfg.api_v1_prefix)
     app.include_router(interviews_router, prefix=cfg.api_v1_prefix)
+    app.include_router(tasks_router, prefix=cfg.api_v1_prefix)
     app.include_router(audit_router, prefix=cfg.api_v1_prefix)
     app.include_router(legacy_router)
 

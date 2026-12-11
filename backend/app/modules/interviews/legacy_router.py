@@ -20,6 +20,12 @@ from app.modules.interviews.schemas import (
     LegacyUploadResponse,
 )
 from app.modules.interviews.service import InterviewService
+from app.modules.tasks.schemas import (
+    AnalyzeAcceptedResponse,
+    AnalyzeInterviewRequest,
+    LegacyAnalyzeRequest,
+)
+from app.modules.tasks.service import TaskService
 from app.modules.users.models import User
 from app.shared.storage.s3_client import S3StorageService, get_storage_service
 
@@ -69,11 +75,36 @@ async def legacy_upload(
     )
 
 
-@legacy_router.post("/analyze/")
+@legacy_router.post(
+    "/analyze/",
+    response_model=AnalyzeAcceptedResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
 async def legacy_analyze(
-    _actor: User = Depends(require_roles("admin", "interviewer")),
-) -> JSONResponse:
-    return _pending_phase_response("POST /api/analyze/", "Phases 4-5")
+    payload: LegacyAnalyzeRequest,
+    request: Request,
+    actor: User = Depends(require_roles("admin", "interviewer")),
+    session: AsyncSession = Depends(get_db_session),
+) -> AnalyzeAcceptedResponse:
+    """Preserved legacy /api/analyze/ wired to async TaskService + transactional outbox."""
+    ip_address = request.client.host if request.client else None
+    task, _ = await TaskService(session).submit_interview_analysis(
+        session_id=payload.session_id,
+        payload=AnalyzeInterviewRequest(
+            job_role=payload.job_role,
+            experience_level=payload.experience_level,
+            idempotency_key=payload.idempotency_key,
+        ),
+        actor=actor,
+        ip_address=ip_address,
+    )
+    return AnalyzeAcceptedResponse(
+        task_id=task.id,
+        session_id=payload.session_id,
+        status=task.status,
+        progress=task.progress_pct,
+        message=f"Analysis queued. Poll /api/v1/tasks/{task.id}.",
+    )
 
 
 @legacy_router.get("/dashboard/", response_model=InterviewListResponse)

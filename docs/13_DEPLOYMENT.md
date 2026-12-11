@@ -7,15 +7,17 @@
 
 ## 1. Local Development vs. Production Topology
 
-- **Local Development (`docker-compose.yml`)**:
-  - `nginx`: Reverse proxy routing `/` to Vite/React and `/api/*` to FastAPI
-  - `api`: FastAPI (`uvicorn` with hot reload)
-  - `worker-media` & `worker-ai`: Celery workers with `ffmpeg` installed
-  - `beat`: Celery Beat (outbox fallback + maintenance schedules)
+- **Local Development (`docker-compose.yml` — Implemented through Phase 4)**:
+  - `backend`: FastAPI (`uvicorn` on port `8000` with `alembic upgrade head`, `stop_grace_period: 30s`)
+  - `outbox-relay`: Independent Python daemon polling PostgreSQL `outbox_events` (`python -m app.modules.tasks.outbox_relay`)
+  - `worker-media`: Celery worker consuming `media` queue (`--concurrency=2`, `stop_grace_period: 60s`)
+  - `worker-ai`: Celery worker consuming `ai,notifications` queues (`--concurrency=2`, `stop_grace_period: 60s`)
+  - `worker-maintenance`: Celery worker consuming `maintenance` queue (`--concurrency=1`, `stop_grace_period: 60s`)
+  - `beat`: Celery Beat maintenance scheduler (`reap_stuck_tasks`, `recover_outbox_events`, `cleanup_worker_temp_files`, `cleanup_stale_pending_uploads`)
   - `postgres`: PostgreSQL 16 with persistent volume
   - `redis`: Redis 7
-  - `minio`: S3-compatible local object store (auto-creates `iars-dev-media` bucket)
-  - `mailpit`: Local SMTP trap for testing email reports without sending real emails
+  - `minio` + `minio-init`: S3-compatible local object store auto-creating private `iars-dev-media` bucket
+  - *(Planned in later phases: `nginx` in Phase 8, `mailpit` in Phase 6)*
 
 ---
 

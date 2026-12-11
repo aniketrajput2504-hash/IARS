@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 
 
 class Task(UUIDPrimaryKeyMixin, TimestampMixin, Base):
-    """Tracks asynchronous Celery job lifecycle, stage progress, and retries."""
+    """Tracks asynchronous Celery job lifecycle, stage progress, heartbeats, and retries."""
 
     __tablename__ = "tasks"
     __table_args__ = (
@@ -33,7 +33,7 @@ class Task(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             name="tasks_type_valid",
         ),
         CheckConstraint(
-            "status IN ('queued', 'processing', 'completed', "
+            "status IN ('queued', 'processing', 'retrying', 'completed', "
             "'failed', 'dead_lettered', 'cancelled')",
             name="tasks_status_valid",
         ),
@@ -43,6 +43,20 @@ class Task(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         ),
         Index("ix_tasks_interview_created", "interview_id", "created_at"),
         Index("ix_tasks_status_updated", "status", "updated_at"),
+        Index(
+            "ix_tasks_processing_lease",
+            "lease_expires_at",
+            postgresql_where=text("status = 'processing'"),
+        ),
+        Index(
+            "uq_tasks_active_interview_type",
+            "interview_id",
+            "task_type",
+            unique=True,
+            postgresql_where=text(
+                "interview_id IS NOT NULL AND status IN ('queued', 'processing', 'retrying')"
+            ),
+        ),
     )
 
     interview_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -59,6 +73,11 @@ class Task(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     progress_pct: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     attempt_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     max_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
+    worker_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     metadata_json: Mapped[dict[str, Any]] = mapped_column(
         JSONBType, nullable=False, default=dict
@@ -71,12 +90,12 @@ class Task(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
 
 class OutboxEvent(UUIDPrimaryKeyMixin, Base):
-    """Transactional outbox ensuring atomic PostgreSQL writes and Celery dispatch."""
+    """Transactional outbox ensuring atomic PostgreSQL writes and leased Celery dispatch."""
 
     __tablename__ = "outbox_events"
     __table_args__ = (
         CheckConstraint(
-            "status IN ('pending', 'dispatched', 'failed')",
+            "status IN ('pending', 'claimed', 'dispatched', 'failed')",
             name="outbox_events_status_valid",
         ),
         Index(
@@ -84,6 +103,11 @@ class OutboxEvent(UUIDPrimaryKeyMixin, Base):
             "available_at",
             "created_at",
             postgresql_where=text("status = 'pending'"),
+        ),
+        Index(
+            "ix_outbox_events_claimed_expires",
+            "claim_expires_at",
+            postgresql_where=text("status = 'claimed'"),
         ),
     )
 
@@ -95,6 +119,11 @@ class OutboxEvent(UUIDPrimaryKeyMixin, Base):
         JSONBType, nullable=False, default=dict
     )
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="pending")
+    claimed_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    claim_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     retry_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
     available_at: Mapped[datetime] = mapped_column(

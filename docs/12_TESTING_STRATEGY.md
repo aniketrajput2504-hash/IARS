@@ -22,7 +22,7 @@
 In CI and standard test runs, **never call live paid APIs (`Groq`, `Gemini`, `AWS SES`)**:
 1. **AI Clients**: Inject protocol/interface adapters (`TranscriptionClient`, `ScorerClient`, `ResumeMatcherClient`) overridden in tests with deterministic fakes returning realistic golden payloads (including edge cases: empty transcript, malformed JSON retry, `429 RateLimitError`).
 2. **FFmpeg**: Unit tests mock `subprocess.run` for command construction and error handling; a dedicated `@pytest.mark.media` integration test runs real `ffmpeg`/`ffprobe` on a tiny 1-second generated sine-wave `.wav`/`.mp4` fixture.
-3. **S3 & SMTP**: Preliminary tests run against `FakeBotoS3Client` (in-memory `boto3` client stub in `tests/conftest.py`); live infrastructure integration tests run against MinIO (`@pytest.mark.minio` when `TEST_MINIO_ENDPOINT` is set) and Mailpit/in-memory SMTP sink.
+3. **S3, Celery & SMTP**: Preliminary tests run against `FakeBotoS3Client` (in-memory `boto3` client stub), controlled AI pipeline port test doubles, and `OutboxRelayService` with pluggable test publishers (`tests/integration/test_tasks_and_outbox.py`). Mocked/eager Celery tests are **preliminary only** and do not substitute for live distributed Celery + Redis + PostgreSQL verification (`@pytest.mark.celery_live` when `TEST_LIVE_CELERY=1`), live MinIO (`@pytest.mark.minio`), and Mailpit/SMTP sink.
 
 ---
 

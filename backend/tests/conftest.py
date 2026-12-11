@@ -164,6 +164,21 @@ class FakeBotoS3Client:
         self.aborted_uploads.append(UploadId)
         return {}
 
+    def get_paginator(self, operation_name: str):
+        assert operation_name == "list_objects_v2"
+        objects = self.objects
+
+        class _Paginator:
+            def paginate(self, Bucket: str, Prefix: str = ""):
+                keys = [
+                    {"Key": k}
+                    for (b, k) in list(objects.keys())
+                    if b == Bucket and k.startswith(Prefix)
+                ]
+                yield {"Contents": keys}
+
+        return _Paginator()
+
     def head_object(self, Bucket: str, Key: str) -> dict[str, Any]:
         item = self.objects.get((Bucket, Key))
         if item is None:

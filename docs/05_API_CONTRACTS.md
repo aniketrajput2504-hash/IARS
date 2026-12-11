@@ -146,10 +146,10 @@ All `/api/v1/*` error responses use a unified JSON envelope:
 - **Response (`201 Created` / `200` on legacy `/api/upload/`)**: `{ "session_id": "uuid", "filename": "string", "file_path": "s3://...", "message": "File uploaded successfully. Use session_id to trigger analysis." }`.
 
 #### Op #11 — `POST /api/v1/interviews/{session_id}/analyze` *(Preserves `POST /api/analyze/`)*
-- **Auth/RBAC**: Bearer JWT; `admin`, `recruiter`, or assigned `interviewer`.
+- **Auth/RBAC**: Bearer JWT; `admin` or assigned `interviewer`.
 - **Request**: `{ "job_role": "Software Engineer", "experience_level": "mid", "idempotency_key": "optional-string" }`
-- **Response (`202 Accepted`)**: `{ "session_id": "uuid", "task_id": "uuid", "status": "queued", "message": "Analysis queued. Poll /api/v1/tasks/{task_id}." }`.
-- **Errors**: `404 INTERVIEW_NOT_FOUND`, `409 ANALYSIS_ALREADY_IN_PROGRESS`.
+- **Response (`202 Accepted`)**: `{ "task_id": "uuid", "session_id": "uuid", "status": "queued", "progress": 0, "message": "Analysis queued. Poll /api/v1/tasks/{task_id}." }`.
+- **Errors**: `400 MEDIA_NOT_UPLOADED`, `403 RESOURCE_ACCESS_DENIED`, `404 INTERVIEW_NOT_FOUND`, `409 ANALYSIS_ALREADY_IN_PROGRESS` / `IDEMPOTENCY_KEY_CONFLICT`.
 
 #### Op #12 — `GET /api/v1/interviews` *(Preserves `GET /api/dashboard/`)*
 - **Auth/RBAC**: Bearer JWT; `admin`/`recruiter` see org/owned interviews, `interviewer` sees assigned interviews, `candidate` sees own interviews.
@@ -180,13 +180,13 @@ All `/api/v1/*` error responses use a unified JSON envelope:
 - **Response (`201 Created`)**: `{ "id": "uuid", "interview_id": "uuid", "user_id": "uuid", "assignment_role": "panelist" }`.
 
 #### Op #18 — `GET /api/v1/tasks/{task_id}`
-- **Auth/RBAC**: Bearer JWT; task owner, assigned reviewer, or `admin`.
-- **Response (`200 OK`)**: `{ "task_id": "uuid", "interview_id": "uuid", "task_type": "interview_analysis", "status": "processing", "current_stage": "ai_scoring", "progress_pct": 75, "attempt_count": 1, "error_message": null, "updated_at": "iso8601" }`.
+- **Auth/RBAC**: Bearer JWT; task creator, authorized interview viewer, or `admin`.
+- **Response (`200 OK`)**: `{ "task_id": "uuid", "interview_id": "uuid", "session_id": "uuid", "task_type": "interview_analysis", "status": "processing", "current_stage": "ai_scoring", "progress": 75, "progress_pct": 75, "attempt_count": 1, "max_attempts": 3, "error_message": null, "started_at": "iso8601", "completed_at": null, "created_at": "iso8601", "updated_at": "iso8601" }`.
 
 #### Op #19 — `POST /api/v1/tasks/{task_id}/retry`
-- **Auth/RBAC**: Bearer JWT; `admin`, `recruiter`, or owning `interviewer`.
-- **Response (`202 Accepted`)**: `{ "task_id": "uuid", "status": "queued", "attempt_count": 0 }`.
-- **Errors**: `400 INVALID_STATE_TRANSITION` (only `failed` or `dead_lettered` tasks can be retried).
+- **Auth/RBAC**: Bearer JWT; `admin` or authorized `interviewer`.
+- **Response (`202 Accepted`)**: `{ "task_id": "uuid", "session_id": "uuid", "status": "queued", "progress": 0, "attempt_count": 0, "message": "Task {task_id} re-queued for execution." }`.
+- **Errors**: `400 INVALID_STATE_TRANSITION` (only `failed` or `dead_lettered` tasks can be retried), `400 INTERVIEW_DELETED`, `409 ANALYSIS_ALREADY_IN_PROGRESS`.
 
 #### Op #20 — `POST /api/v1/email/send` *(Preserves `POST /api/email/send`)*
 - **Auth/RBAC**: Bearer JWT; `admin`, `recruiter`, or assigned `interviewer`.

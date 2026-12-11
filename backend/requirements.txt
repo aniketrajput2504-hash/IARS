@@ -16,6 +16,9 @@ psycopg[binary]>=3.2.0
 argon2-cffi>=23.1.0
 pyjwt>=2.9.0
 
+# Async Task Queue (Phase 4)
+celery>=5.4.0
+
 # Object Storage (Phase 3)
 boto3>=1.35.0
 

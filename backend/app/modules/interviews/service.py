@@ -23,6 +23,9 @@ from app.modules.interviews.validation import (
     validate_file_size,
     validate_magic_bytes,
 )
+from app.modules.tasks.celery_app import QUEUE_MAINTENANCE, TASK_S3_PURGE
+from app.modules.tasks.models import OutboxEvent, Task
+from app.modules.tasks.state_machine import ACTIVE_TASK_STATUSES
 from app.modules.users.models import User
 from app.modules.users.repository import UserRepository
 from app.shared.storage.s3_client import S3StorageService
@@ -351,7 +354,56 @@ class InterviewService:
             raise NotFoundError("Interview session not found.", code="INTERVIEW_NOT_FOUND")
 
         s3_key = interview.s3_key
+        s3_bucket = interview.s3_bucket
+        interview_prefix = s3_key.rsplit("/raw/", 1)[0] + "/"
         await self._repo.soft_delete_interview(interview)
+
+        # Cancel any queued tasks for this interview so they don't start after deletion.
+        from sqlalchemy import update
+
+        await self._session.execute(
+            update(Task)
+            .where(
+                Task.interview_id == interview.id,
+                Task.status.in_(ACTIVE_TASK_STATUSES),
+            )
+            .values(status="cancelled", current_stage="cancelled")
+        )
+
+        purge_task_id = uuid.uuid4()
+        purge_task = Task(
+            id=purge_task_id,
+            interview_id=interview.id,
+            triggered_by=actor.id,
+            task_type="s3_purge",
+            status="queued",
+            current_stage="queued",
+            progress_pct=0,
+            max_attempts=self._settings.celery_task_max_retries,
+            metadata_json={
+                "s3_bucket": s3_bucket,
+                "s3_key": s3_key,
+                "prefix": interview_prefix,
+            },
+        )
+        purge_event = OutboxEvent(
+            aggregate_type="task",
+            aggregate_id=purge_task_id,
+            event_type=TASK_S3_PURGE,
+            queue_name=QUEUE_MAINTENANCE,
+            payload_json={
+                "task_id": str(purge_task_id),
+                "interview_id": str(interview.id),
+                "session_id": str(session_id),
+                "s3_bucket": s3_bucket,
+                "s3_key": s3_key,
+                "prefix": interview_prefix,
+            },
+            status="pending",
+        )
+        self._session.add(purge_task)
+        self._session.add(purge_event)
+
         self._audit.stage_event(
             action="interview.deleted",
             resource_type="interview",
@@ -360,12 +412,12 @@ class InterviewService:
             actor_id=actor.id,
             actor_role=actor.role,
             ip_address=ip_address,
-            details={"session_id": str(session_id)},
+            details={"session_id": str(session_id), "purge_task_id": str(purge_task_id)},
         )
         await self._session.commit()
 
-        # Phase 3 synchronous S3 cleanup; Phase 4 will add Celery `s3_purge` outbox
-        # retry sweep for any transient failures or derived artifact prefixes.
+        # Best-effort immediate S3 delete; Phase 4 `s3_purge` maintenance worker guarantees
+        # idempotent cleanup of derived artifacts and transient failures via the outbox.
         await self._compensating_delete_s3(s3_key)
 
     async def assign_interviewer(
