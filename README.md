@@ -1,7 +1,7 @@
 # Interview Intelligence & Analysis System (IARS)
 
-> **Current Project Status**: **Phase 2 Complete (Preliminary Tests) — Awaiting Phase 3 Approval**  
-> Phase 0 (Documentation), Phase 1 (`P1-T1`–`P1-T5`: Implementation Complete — Integration Verification Pending), and Phase 2 (`P2-T1`–`P2-T5`: Argon2id, HS256 JWT, rotated refresh tokens, RBAC, audit logging, and mandatory JWT on all 8 legacy `/api/*` routes) are complete. Preliminary unit/SQLite/FakeRedis tests pass; live PostgreSQL 16, Redis 7, and Docker verification remain open.
+> **Current Project Status**: **Phase 3 Complete (Preliminary Tests Passing) — Awaiting Phase 4 Approval**  
+> Phase 0 (Documentation), Phase 1 (Core & PostgreSQL Schema — Integration Verification Pending), Phase 2 (Authentication, RBAC & Audit Logging), and Phase 3 (`P3-T1`–`P3-T4`: AWS S3 / MinIO storage, presigned & streaming multipart uploads, interview CRUD/pagination/media retrieval, and legacy `/api/upload/` + `/api/dashboard/*` integration) are complete. Preliminary SQLite, `FakeRedis`, and `FakeBotoS3Client` tests pass; live PostgreSQL 16, Redis 7, MinIO, and Docker verification remain open.
 
 IARS is an AI-powered Interview Intelligence platform designed to ingest candidate audio/video interviews and resumes, transcribe speech, extract linguistic/prosodic metrics and emotional cues, evaluate candidate responses against role rubrics using LLMs, and deliver structured hiring intelligence reports to recruiters, interviewers, and candidates.
 
@@ -58,9 +58,11 @@ Key environment variables (defined in `backend/app/core/config.py`):
 - `REDIS_URL`: Redis 7 connection URL (`redis://localhost:6379/0`)
 - `GEMINI_MODEL`: Default `gemini-2.5-flash` (configurable via env var)
 - `CORS_ALLOWED_ORIGINS`: Comma-separated or JSON list of allowed frontend origins (wildcard `*` rejected in `production`)
+- `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT_URL`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `S3_USE_PATH_STYLE`: AWS S3 or local MinIO object storage settings
+- `MAX_INTERVIEW_UPLOAD_BYTES`, `UPLOAD_CHUNK_SIZE_BYTES`, `S3_PRESIGN_UPLOAD_EXPIRE_SECONDS`, `S3_PRESIGN_DOWNLOAD_EXPIRE_SECONDS`: Upload limits and presigned URL TTLs
 
 ### 2. Local Docker Compose (Recommended)
-Starts PostgreSQL 16, Redis 7, runs `alembic upgrade head`, and launches FastAPI on port `8000`:
+Starts PostgreSQL 16, Redis 7, MinIO (auto-creating private bucket `iars-dev-media`), runs `alembic upgrade head`, and launches FastAPI on port `8000`:
 
 ```bash
 docker compose up --build
@@ -90,7 +92,9 @@ ruff check app tests
 mypy app
 ```
 
-> **Note on Preliminary Testing**: When local Docker/PostgreSQL/Redis services are unavailable, unit and preliminary tests run against in-memory/temp SQLite and mocked Redis (`TEST_POSTGRES_URL` enables live PostgreSQL migration tests).
+> **Note on Preliminary Testing**: When local Docker/PostgreSQL/Redis/MinIO services are unavailable, unit and preliminary tests run against in-memory/temp SQLite, `FakeRedis`, and `FakeBotoS3Client` (`TEST_POSTGRES_URL` and `TEST_MINIO_ENDPOINT` enable live PostgreSQL and MinIO integration tests).
+
+See [CHANGELOG.md](CHANGELOG.md) for phase-by-phase release history.
 
 ### 4. Unified Error Handling
 All `/api/v1/*` endpoints return a standardized JSON error envelope (`backend/app/core/exceptions.py`) with `error.code`, `error.message`, `error.details`, `error.request_id` (propagated via `X-Request-ID`), and UTC `error.timestamp`.

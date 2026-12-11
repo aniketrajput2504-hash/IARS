@@ -1,7 +1,7 @@
 # AGENTS.md — Engineering & AI Agent Guidelines
 
 > **Scope**: Governing instructions for human engineers and autonomous coding agents working on the **Interview Intelligence & Analysis System (IARS)**.  
-> **Current Phase**: Phase 2 Complete (Preliminary Tests Passing; Phase 1 Live PG/Redis/Docker Verification Pending) — **Awaiting approval for Phase 3.**
+> **Current Phase**: Phase 3 Complete (Preliminary Tests Passing; Live PG/Redis/MinIO/Docker Gate Pending) — **Awaiting approval for Phase 4.**
 
 ---
 

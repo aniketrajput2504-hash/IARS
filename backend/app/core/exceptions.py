@@ -73,6 +73,24 @@ class TooManyRequestsError(IARSError):
         )
 
 
+class StorageError(IARSError):
+    def __init__(
+        self,
+        message: str = "Object storage operation failed.",
+        *,
+        code: str = "STORAGE_UNAVAILABLE",
+        status_code: int = status.HTTP_502_BAD_GATEWAY,
+    ) -> None:
+        super().__init__(message, code=code, status_code=status_code)
+
+
+class StorageObjectNotFoundError(NotFoundError):
+    def __init__(
+        self, message: str = "Uploaded object was not found in storage."
+    ) -> None:
+        super().__init__(message, code="STORAGE_OBJECT_NOT_FOUND")
+
+
 def build_error_payload(
     *,
     code: str,

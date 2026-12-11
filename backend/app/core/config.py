@@ -58,6 +58,14 @@ class Settings(BaseSettings):
     s3_bucket: str = "iars-dev-media"
     s3_region: str = "us-east-1"
     s3_endpoint_url: str | None = "http://localhost:9000"
+    aws_access_key_id: str = ""
+    aws_secret_access_key: str = ""
+    s3_use_path_style: bool = True
+    s3_sse_algorithm: str | None = None
+    s3_presign_upload_expire_seconds: int = 900
+    s3_presign_download_expire_seconds: int = 300
+    max_interview_upload_bytes: int = 500 * 1024 * 1024  # 500 MB
+    upload_chunk_size_bytes: int = 8 * 1024 * 1024  # 8 MiB multipart part size
 
     @field_validator("cors_allowed_origins", mode="before")
     @classmethod

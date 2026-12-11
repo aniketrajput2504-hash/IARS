@@ -50,3 +50,6 @@
 - **PII Protection**:
   - `email_service.py` mock mode disabled in production (`ENVIRONMENT=production` fails fast if SES/SMTP is misconfigured).
   - Transcripts and resume texts are excluded from application logs and Prometheus labels.
+- **Upload & Object Storage Hardening (Phase 3 Implemented)**:
+  - Server-controlled partitioned `s3_key` generation; filenames containing `/`, `\`, `..`, or null bytes are rejected (`INVALID_FILENAME`).
+  - Extension allowlist, MIME type validation, size limits (`MAX_INTERVIEW_UPLOAD_BYTES`), and container magic-byte inspection (`validate_magic_bytes`) reject disguised binaries/PDFs and clean up invalid S3 objects immediately.

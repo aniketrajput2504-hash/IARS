@@ -44,12 +44,12 @@
 
 ---
 
-## Phase 3 — AWS S3 Storage & Interview Ingestion
+## Phase 3 — AWS S3 Storage & Interview Ingestion *(Implemented — Preliminary Tests)*
 - **Task IDs**:
-  - `P3-T1`: Implement `shared/storage/s3_client.py` (presigned PUT/GET, streaming multipart upload, `HeadObject`, prefix delete) supporting AWS S3 and local MinIO.
-  - `P3-T2`: Implement Op #9 (`POST /api/v1/interviews/presign`) and Op #10 (`POST /api/v1/interviews/upload` confirmation + streaming multipart).
-  - `P3-T3`: Implement Ops #12–#14 & #17 (`GET /api/v1/interviews`, `GET /{session_id}`, `DELETE /{session_id}`, `POST /{session_id}/assignments`).
-  - `P3-T4`: Implement legacy `/api/upload/` and `/api/dashboard/*` compatibility adapters preserving existing response shapes.
+  - `P3-T1`: Implement `shared/storage/s3_client.py` (presigned PUT/GET, streaming multipart upload, `HeadObject`, `read_object_range`, delete) supporting AWS S3 and local MinIO.
+  - `P3-T2`: Implement Op #9 (`POST /api/v1/interviews/presign`) and Op #10 (`POST /api/v1/interviews/upload` JSON confirmation + streaming multipart) with magic-byte and path-traversal validation.
+  - `P3-T3`: Implement Ops #12–#14, #17, and `GET /{session_id}/media` (`GET /api/v1/interviews` pagination/filtering, detail, authorized media URL, soft-delete + synchronous S3 cleanup, assignments).
+  - `P3-T4`: Wire legacy `/api/upload/` and `/api/dashboard/*` compatibility adapters to S3 + PostgreSQL with mandatory Bearer JWT.
 - **Prerequisites**: Phase 2 complete.
 - **Implementation Scope**: Replace local disk `uploads/` and `_session_index` with S3 + PostgreSQL `interviews`.
 - **Deliverables**: `shared/storage/s3_client.py`, `modules/interviews/*` CRUD & legacy adapters.

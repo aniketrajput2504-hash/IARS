@@ -1,7 +1,7 @@
 # 16 — Implementation Progress Tracker
 
 > **Last Updated**: 2026-12-11  
-> **Current Active Phase**: **Phase 2 — Implementation Complete (Preliminary Tests Passing; Integration Verification Pending; Awaiting Phase 3 Approval)**
+> **Current Active Phase**: **Phase 3 — Implementation Complete (Preliminary Tests Passing; Live Infrastructure Verification Blocked/Pending; Awaiting Phase 4 Approval)**
 
 ---
 
@@ -12,7 +12,7 @@
 | **Phase 0** | Documentation & Architecture | **Completed** | 100% | Awaiting user review & approval before Phase 1 |
 | **Phase 1** | Repo Bootstrap, Core Config & PostgreSQL Schema | **Implementation Complete — Integration Verification Pending** | 100% | `P1-T1`–`P1-T5` implemented; live PostgreSQL 16, Redis 7 & Docker verification remain open |
 | **Phase 2** | Authentication, RBAC & Audit Logging | **Implementation Complete — Preliminary Tests Passing** | 100% | `P2-T1`–`P2-T5` implemented & verified on SQLite + FakeRedis; live PG/Redis integration pending |
-| **Phase 3** | AWS S3 Storage & Interview Ingestion | Not Started | 0% | Blocked by Phase 2 |
+| **Phase 3** | AWS S3 Storage & Interview Ingestion | **Implementation Complete — Preliminary Tests Passing** | 100% | `P3-T1`–`P3-T4` implemented & verified with SQLite + `FakeBotoS3Client`; live PG/Redis/MinIO/Docker gate pending |
 | **Phase 4** | Asynchronous Celery Workers & Transactional Outbox | Not Started | 0% | Blocked by Phase 3 |
 | **Phase 5** | AI Pipeline Stabilization & Upgrades | Not Started | 0% | Blocked by Phase 4 (`analyzer.py` defect tracked) |
 | **Phase 6** | Resume Matching & Async Email Delivery | Not Started | 0% | Blocked by Phase 5 |
@@ -65,10 +65,10 @@
 | `P2-T3` | Phase 2 | Users admin endpoints (`GET /users`, `PATCH /users/{id}`) + Redis JTI/user revocation | Done |
 | `P2-T4` | Phase 2 | Audit log writer + `GET /api/v1/audit-logs` | Done |
 | `P2-T5` | Phase 2 | RBAC role dependencies, `interview_assignments` (assign/revoke) & mandatory JWT on 8 legacy `/api/*` routes | Done |
-| `P3-T1` | Phase 3 | S3 storage client (presigned PUT/GET, streaming upload, prefix purge) | Pending |
-| `P3-T2` | Phase 3 | Interview presign & upload endpoints | Pending |
-| `P3-T3` | Phase 3 | Interview list, detail, delete & assignment endpoints | Pending |
-| `P3-T4` | Phase 3 | Legacy `/api/upload/` and `/api/dashboard/*` compatibility adapters | Pending |
+| `P3-T1` | Phase 3 | S3 storage client (presigned PUT/GET, streaming multipart upload, HeadObject, range reads, delete) & MinIO Compose | Done (MinIO test pending) |
+| `P3-T2` | Phase 3 | Interview presign & upload endpoints (JSON confirm + streaming multipart + magic-byte/path validation) | Done |
+| `P3-T3` | Phase 3 | Interview list (pagination/filtering), detail, authorized media GET URL, soft delete & assignment endpoints | Done |
+| `P3-T4` | Phase 3 | Legacy `/api/upload/` and `/api/dashboard/*` compatibility adapters wired to S3 + PostgreSQL with JWT | Done |
 | `P4-T1` | Phase 4 | Celery 5 app & multi-queue worker topology | Pending |
 | `P4-T2` | Phase 4 | Transactional Outbox relay & Beat fallback sweep | Pending |
 | `P4-T3` | Phase 4 | Analyze enqueue (`202`), task poll & task retry endpoints | Pending |
@@ -99,6 +99,6 @@
 1. **[BLOCKER — Existing Code Defect]**: In `backend/services/analyzer.py` (imported from `C:\Coding\hackathon\new\pseudo-iras\interview-intelligence`), `analyze_transcript()` was overwritten on 2026-04-19 with Anthropic Claude resume-matching code (`match_resume_to_role`). Phase 5 (`P5-T4`) restores and upgrades this module using `google-genai`.
 2. **[RESOLVED — Baseline Import (`P1-T1`)]**: Approved and imported clean Python baseline into `c:\Coding\project` (excluding `.env`, `uploads/`, `outputs/`, `dummy.mp3`, `sample_data/`, `.git/`, `.venv/`, `venv/`, `__pycache__/`, `node_modules/`), preserving original source directory and Phase 0 docs.
 3. **[APPROVED — Legacy Auth Policy]**: All 8 legacy `/api/*` business operations **must require Bearer JWT authentication** once Phase 4 is implemented, **including in development**.
-4. **[OPEN — Pending Live PostgreSQL 16, Redis 7 & Docker Verification]**: Docker, PostgreSQL 16, and Redis 7 are not installed on the local workstation. Live `0001_initial_schema` PostgreSQL verification (`test_alembic_upgrade_downgrade_live_postgres`), live Redis rate-limiting/JTI revocation, and `docker compose up --build` remain open tasks before declaring production readiness.
-5. **[CONFIRMED — Phase 2 Scope]**: Active Phase 2 roles implemented (`candidate`, `interviewer`, `admin`; `recruiter` remains reserved in DB check constraint), mandatory HS256 Bearer JWT enforced across all 8 legacy `/api/*` compatibility operations in every environment including development, and `backend/services/analyzer.py` retained untouched for Phase 5 (`P5-T4`).
-6. **[NEXT GATE]**: Awaiting user approval to begin **Phase 3 (AWS S3 Storage & Interview Ingestion: `P3-T1`–`P3-T4`)**.
+4. **[OPEN — Infrastructure Verification Gate Blocked Locally]**: Docker, PostgreSQL 16, Redis 7, and MinIO are not installed on the local workstation. Live `0001_initial_schema` PostgreSQL verification (`test_alembic_upgrade_downgrade_live_postgres`), live Redis health/rate-limit/revocation checks, live MinIO upload/download/deletion (`test_live_minio_upload_head_presign_and_delete`), and `docker compose up --build` remain open until run on a host with Docker/Postgres/Redis/MinIO.
+5. **[CONFIRMED — Phase 3 Scope]**: S3/MinIO storage, presigned/multipart uploads, pagination/filtering, authorized media URLs, and legacy `/api/upload/` + `/api/dashboard/*` integration are complete using preliminary `FakeBotoS3Client` + SQLite + `FakeRedis` tests. Celery workers/transactional outbox are deferred to Phase 4, and `backend/services/analyzer.py` remains untouched for Phase 5 (`P5-T4`).
+6. **[NEXT GATE]**: Awaiting senior architect approval to begin **Phase 4 (Asynchronous Celery Workers & Transactional Outbox: `P4-T1`–`P4-T4`)**.

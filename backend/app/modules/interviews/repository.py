@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import exists, or_, select
+from sqlalchemy import ColumnElement, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.interviews.models import Interview, InterviewAssignment
@@ -12,6 +12,10 @@ class InterviewRepository:
 
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
+
+    def add(self, interview: Interview) -> Interview:
+        self._session.add(interview)
+        return interview
 
     async def get_active_by_session_id(self, session_id: uuid.UUID) -> Interview | None:
         stmt = select(Interview).where(
@@ -34,8 +38,14 @@ class InterviewRepository:
         *,
         user_id: uuid.UUID,
         role: str,
-    ) -> list[Interview]:
-        stmt = select(Interview).where(Interview.deleted_at.is_(None))
+        status: str | None = None,
+        job_role: str | None = None,
+        search: str | None = None,
+        page: int = 1,
+        page_size: int = 20,
+    ) -> tuple[list[Interview], int]:
+        filters: list[ColumnElement[bool]] = [Interview.deleted_at.is_(None)]
+
         if role == "admin":
             pass
         elif role == "interviewer":
@@ -43,14 +53,39 @@ class InterviewRepository:
                 InterviewAssignment.interview_id == Interview.id,
                 InterviewAssignment.user_id == user_id,
             )
-            stmt = stmt.where(assigned_exists)
+            filters.append(assigned_exists)
         else:
-            # Candidate sees only own records
-            stmt = stmt.where(
+            filters.append(
                 or_(Interview.candidate_id == user_id, Interview.owner_id == user_id)
             )
-        stmt = stmt.order_by(Interview.created_at.desc())
-        return list((await self._session.scalars(stmt)).all())
+
+        if status:
+            filters.append(Interview.status == status)
+        if job_role:
+            filters.append(func.lower(Interview.job_role) == job_role.strip().lower())
+        if search:
+            pattern = f"%{search.strip().lower()}%"
+            filters.append(
+                or_(
+                    func.lower(Interview.job_role).like(pattern),
+                    func.lower(Interview.original_filename).like(pattern),
+                    func.lower(func.coalesce(Interview.candidate_name, "")).like(pattern),
+                    func.lower(func.coalesce(Interview.candidate_email, "")).like(pattern),
+                )
+            )
+
+        count_stmt = select(func.count(Interview.id)).where(*filters)
+        total = int((await self._session.scalar(count_stmt)) or 0)
+
+        stmt = (
+            select(Interview)
+            .where(*filters)
+            .order_by(Interview.created_at.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+        items = list((await self._session.scalars(stmt)).all())
+        return items, total
 
     async def get_assignment(
         self, interview_id: uuid.UUID, user_id: uuid.UUID

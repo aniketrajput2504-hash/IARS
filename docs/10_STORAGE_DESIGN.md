@@ -60,7 +60,7 @@ sequenceDiagram
 |---|---|---|
 | **Allowed Extensions** | `.mp3`, `.wav`, `.m4a`, `.ogg`, `.flac`, `.mp4`, `.webm`, `.mov`, `.avi` | `.pdf`, `.docx`, `.doc`, `.txt` |
 | **Max File Size** | `500 MB` (chunked for Whisper > 24 MB) | `10 MB` |
-| **Magic-Byte Verification** | Worker verifies file header via `ffprobe` / `python-magic` before processing | API/worker verifies PDF `%PDF-` or ZIP/OLE signatures |
+| **Magic-Byte Verification** | API inspects header bytes (`read_object_range` / first stream chunk) against container signatures before confirming upload; worker verifies full streams in Phase 5 | API/worker verifies PDF `%PDF-` or ZIP/OLE signatures |
 | **Encryption at Rest** | SSE-S3 (`AES256`) or SSE-KMS (`aws:kms`) enforced by bucket policy | SSE-S3 / SSE-KMS |
 | **Public Access** | **Block All Public Access = ON**; downloads only via short-lived (5 min) presigned GET URLs | **Block All Public Access = ON** |
 | **Transport** | Bucket policy denies non-HTTPS (`aws:SecureTransport == false`) | Bucket policy denies non-HTTPS |
@@ -71,5 +71,5 @@ sequenceDiagram
 
 1. **`pending_upload` Abandonment**: Celery `maintenance` beat job sweeps `interviews` stuck in `pending_upload` older than `2 hours`, marks them `deleted`, and cleans up any partial S3 multipart uploads.
 2. **Derived Artifacts (`derived/`)**: S3 Lifecycle rule expires intermediate extracted audio after **7 days** (or workers delete immediately after analysis completes).
-3. **Soft Delete Purge**: When `DELETE /api/v1/interviews/{session_id}` runs, `interviews.deleted_at` is stamped immediately and an `s3_purge` task deletes `interviews/.../{interview_id}/*` from S3 asynchronously.
+3. **Soft Delete Purge**: When `DELETE /api/v1/interviews/{session_id}` runs, `interviews.deleted_at` is stamped immediately and Phase 3 invokes `S3StorageService.delete_object()` directly. In Phase 4, this will be reinforced with an asynchronous Celery `s3_purge` outbox task to clean up derived prefixes and retry transient S3 errors.
 4. **S3 Versioning & Glacier**: Production bucket enables versioning with noncurrent version expiration after 30 days.

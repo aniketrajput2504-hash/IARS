@@ -158,7 +158,7 @@ All `/api/v1/*` error responses use a unified JSON envelope:
 
 #### Op #13 — `GET /api/v1/interviews/{session_id}` *(Preserves `GET /api/dashboard/{session_id}`)*
 - **Auth/RBAC**: Bearer JWT + resource access check (`admin`, owner, assigned `interviewer`, or `candidate` if released).
-- **Response (`200 OK`)**: Preserves `ReportResponse` shape `{ "session_id": "uuid", "report": { "session_id", "generated_at", "job_role", "overall_score", "summary", "scores", "strengths", "weaknesses", "tips", "audio", "emotion_profile" } }`.
+- **Response (`200 OK`)**: Preserves `ReportResponse` shape `{ "session_id": "uuid", "report": { "session_id", "generated_at", "job_role", "overall_score", "summary", "scores", "strengths", "weaknesses", "tips", "audio", "emotion_profile" } }` (and returns structured interview detail metadata under `/api/v1/interviews/{session_id}` with authorized media retrieval via `GET /api/v1/interviews/{session_id}/media`).
 - **Errors**: `403 RESOURCE_ACCESS_DENIED`, `404 REPORT_NOT_FOUND`.
 
 #### Op #14 — `DELETE /api/v1/interviews/{session_id}` *(Preserves `DELETE /api/dashboard/{session_id}`)*
