@@ -11,6 +11,15 @@ x-backend-env: &backend-env
   AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-minioadmin}
   S3_USE_PATH_STYLE: "true"
   WORKER_TEMP_DIR: /tmp/iars-workers
+  GROQ_API_KEY: ${GROQ_API_KEY:-}
+  GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+  GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+  WHISPER_MODEL: ${WHISPER_MODEL:-whisper-large-v3}
+  EMAIL_PROVIDER: ${EMAIL_PROVIDER:-smtp}
+  SMTP_HOST: ${SMTP_HOST:-mailpit}
+  SMTP_PORT: ${SMTP_PORT:-1025}
+  SMTP_USE_TLS: ${SMTP_USE_TLS:-false}
+  FROM_EMAIL: ${FROM_EMAIL:-noreply@iars.local}
 
 services:
   postgres:
@@ -79,6 +88,14 @@ services:
       exit 0;
       "
 
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: iars-mailpit
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
   backend:
     build:
       context: ./backend
@@ -145,10 +162,10 @@ services:
         condition: service_healthy
       minio-init:
         condition: service_completed_successfully
-    command: ["celery", "-A", "app.modules.tasks.celery_app", "worker", "-Q", "media", "--concurrency=2", "--loglevel=info"]
+    command: ["celery", "-A", "app.modules.tasks.celery_app", "worker", "-Q", "media", "-n", "worker-media@%h", "--concurrency=2", "--loglevel=info"]
     stop_grace_period: 60s
     healthcheck:
-      test: ["CMD-SHELL", "celery -A app.modules.tasks.celery_app inspect ping -d celery@$$HOSTNAME"]
+      test: ["CMD-SHELL", "celery -A app.modules.tasks.celery_app inspect ping -d worker-media@$$(hostname)"]
       interval: 20s
       timeout: 10s
       retries: 5
@@ -170,10 +187,33 @@ services:
         condition: service_healthy
       minio-init:
         condition: service_completed_successfully
-    command: ["celery", "-A", "app.modules.tasks.celery_app", "worker", "-Q", "ai,notifications", "--concurrency=2", "--loglevel=info"]
+    command: ["celery", "-A", "app.modules.tasks.celery_app", "worker", "-Q", "ai", "-n", "worker-ai@%h", "--concurrency=2", "--loglevel=info"]
     stop_grace_period: 60s
     healthcheck:
-      test: ["CMD-SHELL", "celery -A app.modules.tasks.celery_app inspect ping -d celery@$$HOSTNAME"]
+      test: ["CMD-SHELL", "celery -A app.modules.tasks.celery_app inspect ping -d worker-ai@$$(hostname)"]
+      interval: 20s
+      timeout: 10s
+      retries: 5
+      start_period: 15s
+
+  worker-notifications:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env.example
+    environment:
+      <<: *backend-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: ["celery", "-A", "app.modules.tasks.celery_app", "worker", "-Q", "notifications", "-n", "worker-notifications@%h", "--concurrency=2", "--loglevel=info"]
+    stop_grace_period: 45s
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A app.modules.tasks.celery_app inspect ping -d worker-notifications@$$(hostname)"]
       interval: 20s
       timeout: 10s
       retries: 5
@@ -195,10 +235,10 @@ services:
         condition: service_healthy
       minio-init:
         condition: service_completed_successfully
-    command: ["celery", "-A", "app.modules.tasks.celery_app", "worker", "-Q", "maintenance", "--concurrency=1", "--loglevel=info"]
+    command: ["celery", "-A", "app.modules.tasks.celery_app", "worker", "-Q", "maintenance", "-n", "worker-maintenance@%h", "--concurrency=1", "--loglevel=info"]
     stop_grace_period: 60s
     healthcheck:
-      test: ["CMD-SHELL", "celery -A app.modules.tasks.celery_app inspect ping -d celery@$$HOSTNAME"]
+      test: ["CMD-SHELL", "celery -A app.modules.tasks.celery_app inspect ping -d worker-maintenance@$$(hostname)"]
       interval: 20s
       timeout: 10s
       retries: 5

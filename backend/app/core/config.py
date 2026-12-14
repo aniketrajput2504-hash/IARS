@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -52,7 +52,26 @@ class Settings(BaseSettings):
     # AI Providers (configurable via env vars; Decision 3 default = gemini-2.5-flash)
     gemini_model: str = "gemini-2.5-flash"
     gemini_api_key: str = ""
+    gemini_timeout_seconds: int = 90
+    gemini_max_retries: int = 3
+    gemini_max_input_chars: int = 120_000
+    gemini_max_output_tokens: int = 4096
+    gemini_prompt_version: str = "v1.0"
     groq_api_key: str = ""
+    whisper_provider: str = "groq"
+    whisper_model: str = "whisper-large-v3"
+    whisper_max_chunk_bytes: int = 24 * 1024 * 1024  # Configurable <= Groq 25 MB upload ceiling
+    whisper_chunk_overlap_seconds: float = 2.0
+    whisper_timeout_seconds: int = 120
+    whisper_max_retries: int = 3
+    ffmpeg_path: str = "ffmpeg"
+    ffprobe_path: str = "ffprobe"
+    ffmpeg_timeout_seconds: int = 300
+    ffprobe_timeout_seconds: int = 30
+    ai_max_media_duration_seconds: int = 7200
+    ai_max_temp_bytes: int = 1024 * 1024 * 1024  # 1 GiB temporary workspace limit per job
+    metrics_algorithm_version: str = "v1.0"
+    enable_emotion_detection: bool = False  # Disabled by default; never used in suitability scores
 
     # Storage (Phase 3+)
     s3_bucket: str = "iars-dev-media"
@@ -86,6 +105,22 @@ class Settings(BaseSettings):
     worker_temp_dir: str = "/tmp/iars-workers"
     worker_temp_max_age_seconds: int = 3600
 
+    # Resume Matching & Email Notifications (Phase 6)
+    max_resume_upload_bytes: int = 10 * 1024 * 1024  # 10 MiB
+    resume_max_input_chars: int = 40_000
+    resume_max_pages: int = 50
+    email_provider: Literal["smtp", "ses"] = "smtp"
+    smtp_host: str = "localhost"
+    smtp_port: int = 1025
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_use_tls: bool = False
+    smtp_use_ssl: bool = False
+    smtp_timeout_seconds: int = 15
+    aws_ses_region: str = "us-east-1"
+    from_email: str = "noreply@iars.local"
+    email_allow_mock_in_dev: bool = False
+
     @field_validator("cors_allowed_origins", mode="before")
     @classmethod
     def _parse_cors_origins(cls, value: str | list[str]) -> list[str]:
@@ -112,6 +147,36 @@ class Settings(BaseSettings):
                 "JWT_SECRET_KEY must be >= 32 characters and non-default in staging/production."
             )
         return value
+
+    @field_validator("whisper_max_chunk_bytes")
+    @classmethod
+    def _validate_whisper_chunk_threshold(cls, value: int) -> int:
+        groq_limit = 25 * 1024 * 1024
+        if value < 1024 or value > groq_limit:
+            raise ValueError(
+                f"WHISPER_MAX_CHUNK_BYTES must be between 1024 and {groq_limit} (Groq 25 MB limit)."
+            )
+        return value
+
+    @field_validator("whisper_chunk_overlap_seconds")
+    @classmethod
+    def _validate_whisper_overlap(cls, value: float) -> float:
+        if value < 0.0 or value > 30.0:
+            raise ValueError("WHISPER_CHUNK_OVERLAP_SECONDS must be between 0.0 and 30.0.")
+        return value
+
+    @model_validator(mode="after")
+    def _validate_production_email_config(self) -> "Settings":
+        if self.environment == "production":
+            if self.email_allow_mock_in_dev:
+                raise ValueError("EMAIL_ALLOW_MOCK_IN_DEV must be false in production.")
+            if not self.from_email or self.from_email.endswith(".local"):
+                raise ValueError("FROM_EMAIL must be configured with a real domain in production.")
+            if self.email_provider == "smtp" and (
+                not self.smtp_host or self.smtp_host in {"localhost", "127.0.0.1", "mailpit"}
+            ):
+                raise ValueError("SMTP_HOST must reference a production SMTP relay in production.")
+        return self
 
 
 @lru_cache

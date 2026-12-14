@@ -58,9 +58,9 @@ sequenceDiagram
 
 | Control | Interview Media | Resumes |
 |---|---|---|
-| **Allowed Extensions** | `.mp3`, `.wav`, `.m4a`, `.ogg`, `.flac`, `.mp4`, `.webm`, `.mov`, `.avi` | `.pdf`, `.docx`, `.doc`, `.txt` |
-| **Max File Size** | `500 MB` (chunked for Whisper > 24 MB) | `10 MB` |
-| **Magic-Byte Verification** | API inspects header bytes (`read_object_range` / first stream chunk) against container signatures before confirming upload; worker verifies full streams in Phase 5 | API/worker verifies PDF `%PDF-` or ZIP/OLE signatures |
+| **Allowed Extensions** | `.mp3`, `.wav`, `.m4a`, `.ogg`, `.flac`, `.mp4`, `.webm`, `.mov`, `.avi` | `.pdf`, `.docx`, `.txt` |
+| **Max File Size** | `500 MB` (chunked for Whisper > 24 MB) | `10 MiB` (`10,485,760` bytes) |
+| **Magic-Byte Verification** | API inspects header bytes (`read_object_range` / first stream chunk) against container signatures before confirming upload; worker verifies full streams in Phase 5 | API verifies PDF `%PDF-` signature, DOCX OOXML `PK\x03\x04` container + ZIP entry bounds, and rejects binary/script prefixes in `.txt` |
 | **Encryption at Rest** | SSE-S3 (`AES256`) or SSE-KMS (`aws:kms`) enforced by bucket policy | SSE-S3 / SSE-KMS |
 | **Public Access** | **Block All Public Access = ON**; downloads only via short-lived (5 min) presigned GET URLs | **Block All Public Access = ON** |
 | **Transport** | Bucket policy denies non-HTTPS (`aws:SecureTransport == false`) | Bucket policy denies non-HTTPS |

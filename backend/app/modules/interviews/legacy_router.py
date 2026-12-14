@@ -8,18 +8,27 @@ development, per Phase 2 architectural decision.
 import uuid
 
 from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile, status
-from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db_session
 from app.modules.auth.dependencies import get_current_active_user, require_roles
 from app.modules.interviews.schemas import (
+    CandidateDashboardDetailResponse,
     InterviewListResponse,
     InterviewSummary,
     LegacyDashboardDetailResponse,
     LegacyUploadResponse,
 )
 from app.modules.interviews.service import InterviewService
+from app.modules.notifications.schemas import SendEmailAcceptedResponse, SendEmailRequest
+from app.modules.notifications.service import NotificationService
+from app.modules.resumes.matcher import GeminiResumeMatcher
+from app.modules.resumes.router import get_resume_matcher
+from app.modules.resumes.schemas import (
+    ResumeMatchWithSessionResponse,
+    ResumeUploadMatchResponse,
+)
+from app.modules.resumes.service import ResumeService
 from app.modules.tasks.schemas import (
     AnalyzeAcceptedResponse,
     AnalyzeInterviewRequest,
@@ -32,18 +41,6 @@ from app.shared.storage.s3_client import S3StorageService, get_storage_service
 legacy_router = APIRouter(prefix="/api", tags=["Legacy Compatibility"])
 
 
-def _pending_phase_response(operation: str, target_phase: str) -> JSONResponse:
-    return JSONResponse(
-        status_code=status.HTTP_501_NOT_IMPLEMENTED,
-        content={
-            "detail": (
-                f"Legacy operation '{operation}' is authenticated and reserved; "
-                f"async AI/email execution will be wired in {target_phase}."
-            )
-        },
-    )
-
-
 @legacy_router.post("/upload/", response_model=LegacyUploadResponse)
 async def legacy_upload(
     request: Request,
@@ -52,6 +49,7 @@ async def legacy_upload(
     experience_level: str = Form(default="mid"),
     candidate_name: str | None = Form(default=None),
     candidate_email: str | None = Form(default=None),
+    candidate_consent: bool = Form(default=False),
     current_user: User = Depends(get_current_active_user),
     session: AsyncSession = Depends(get_db_session),
     storage: S3StorageService = Depends(get_storage_service),
@@ -65,6 +63,7 @@ async def legacy_upload(
         experience_level=experience_level,
         candidate_name=candidate_name,
         candidate_email=candidate_email,
+        candidate_consent=candidate_consent,
         ip_address=ip_address,
     )
     return LegacyUploadResponse(
@@ -135,23 +134,42 @@ async def legacy_list_sessions(
     )
 
 
-@legacy_router.get("/dashboard/{session_id}", response_model=LegacyDashboardDetailResponse)
+@legacy_router.get(
+    "/dashboard/{session_id}",
+    response_model=CandidateDashboardDetailResponse | LegacyDashboardDetailResponse,
+)
 async def legacy_get_report(
     session_id: uuid.UUID,
     request: Request,
     current_user: User = Depends(get_current_active_user),
     session: AsyncSession = Depends(get_db_session),
-) -> LegacyDashboardDetailResponse:
-    """Preserved legacy report detail shape backed by RBAC-scoped interview metadata."""
+) -> CandidateDashboardDetailResponse | LegacyDashboardDetailResponse:
+    """Preserved legacy report detail with role-specific allowlisted candidate schema."""
     ip_address = request.client.host if request.client else None
-    interview = await InterviewService(session).get_interview(
+    svc = InterviewService(session)
+    interview, report = await svc.get_interview_detail_for_actor(
         session_id=session_id,
         actor=current_user,
         ip_address=ip_address,
     )
-    return LegacyDashboardDetailResponse(
-        session_id=str(interview.session_id),
-        report={
+    if current_user.role == "candidate":
+        return svc.build_candidate_dashboard_detail(interview, report)
+
+    if report is not None:
+        persisted = svc.sanitize_report_payload(report)
+        report_body = {
+            **persisted,
+            "session_id": str(interview.session_id),
+            "job_role": interview.job_role,
+            "experience_level": interview.experience_level,
+            "media_type": interview.media_type,
+            "original_filename": interview.original_filename,
+            "file_size_bytes": interview.file_size_bytes,
+            "status": interview.status,
+            "tips": persisted.get("improvement_tips", []),
+        }
+    else:
+        report_body = {
             "session_id": str(interview.session_id),
             "generated_at": interview.updated_at.isoformat(),
             "job_role": interview.job_role,
@@ -162,7 +180,10 @@ async def legacy_get_report(
             "status": interview.status,
             "overall_score": None,
             "summary": {},
-        },
+        }
+    return LegacyDashboardDetailResponse(
+        session_id=str(interview.session_id),
+        report=report_body,
     )
 
 
@@ -184,22 +205,77 @@ async def legacy_delete_session(
     return {"message": f"Session {session_id} deleted successfully."}
 
 
-@legacy_router.post("/email/send")
+@legacy_router.post(
+    "/email/send",
+    response_model=SendEmailAcceptedResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
 async def legacy_email_send(
-    _actor: User = Depends(require_roles("admin", "interviewer")),
-) -> JSONResponse:
-    return _pending_phase_response("POST /api/email/send", "Phase 6")
+    payload: SendEmailRequest,
+    request: Request,
+    actor: User = Depends(require_roles("admin", "interviewer")),
+    session: AsyncSession = Depends(get_db_session),
+) -> SendEmailAcceptedResponse:
+    """Preserved legacy email endpoint wired into async transactional outbox delivery."""
+    ip_address = request.client.host if request.client else None
+    task, created = await NotificationService(session).queue_feedback_email(
+        payload=payload,
+        actor=actor,
+        ip_address=ip_address,
+    )
+    msg = (
+        f"Email delivery queued for {payload.to_email}"
+        if created
+        else f"Existing queued email task {task.id} returned idempotently"
+    )
+    return SendEmailAcceptedResponse(
+        success=True,
+        task_id=task.id,
+        session_id=payload.session_id,
+        status=task.status,
+        message=msg,
+    )
 
 
-@legacy_router.post("/resume/upload-and-match")
+@legacy_router.post("/resume/upload-and-match", response_model=ResumeUploadMatchResponse)
 async def legacy_resume_upload_and_match(
-    _current_user: User = Depends(get_current_active_user),
-) -> JSONResponse:
-    return _pending_phase_response("POST /api/resume/upload-and-match", "Phase 6")
+    request: Request,
+    file: UploadFile = File(...),
+    job_role: str = Form(default="Software Engineer"),
+    job_description: str = Form(default=""),
+    current_user: User = Depends(get_current_active_user),
+    session: AsyncSession = Depends(get_db_session),
+    storage: S3StorageService = Depends(get_storage_service),
+    matcher: GeminiResumeMatcher = Depends(get_resume_matcher),
+) -> ResumeUploadMatchResponse:
+    """Preserved legacy resume matching endpoint backed by private S3 + PostgreSQL."""
+    ip_address = request.client.host if request.client else None
+    return await ResumeService(session, storage=storage, matcher=matcher).upload_and_match(
+        file=file,
+        job_role=job_role,
+        job_description=job_description,
+        actor=current_user,
+        ip_address=ip_address,
+    )
 
 
-@legacy_router.post("/resume/match-with-session")
+@legacy_router.post("/resume/match-with-session", response_model=ResumeMatchWithSessionResponse)
 async def legacy_resume_match_with_session(
-    _actor: User = Depends(require_roles("admin", "interviewer")),
-) -> JSONResponse:
-    return _pending_phase_response("POST /api/resume/match-with-session", "Phase 6")
+    request: Request,
+    resume_file: UploadFile = File(...),
+    session_id: uuid.UUID = Form(...),
+    job_role: str | None = Form(default=None),
+    actor: User = Depends(require_roles("admin", "interviewer")),
+    session: AsyncSession = Depends(get_db_session),
+    storage: S3StorageService = Depends(get_storage_service),
+    matcher: GeminiResumeMatcher = Depends(get_resume_matcher),
+) -> ResumeMatchWithSessionResponse:
+    """Preserved legacy resume-session alignment endpoint backed by S3 + PostgreSQL."""
+    ip_address = request.client.host if request.client else None
+    return await ResumeService(session, storage=storage, matcher=matcher).match_with_session(
+        file=resume_file,
+        session_id=session_id,
+        job_role=job_role,
+        actor=actor,
+        ip_address=ip_address,
+    )

@@ -19,13 +19,22 @@ from app.modules.ai_pipeline.interfaces import (
     AnalysisPipelineInput,
     AnalysisWorkflowOrchestrator,
     PermanentTaskError,
+    StaleWorkerError,
     TransientTaskError,
 )
+from app.modules.ai_pipeline.persistence import (
+    build_default_orchestrator,
+    compute_media_version,
+)
+from app.modules.ai_pipeline.prompts import RUBRIC_VERSION
 from app.modules.interviews.models import Interview
+from app.modules.notifications.sender import TransientNotificationError
+from app.modules.notifications.worker import execute_send_notification_job
 from app.modules.tasks.celery_app import (
     QUEUE_DLQ,
     TASK_ANALYZE_INTERVIEW,
     TASK_DLQ_RECORD,
+    TASK_SEND_NOTIFICATION,
     celery_app,
     compute_retry_countdown,
 )
@@ -72,7 +81,12 @@ def execute_interview_analysis_job(
     when an automatic Celery retry should be scheduled.
     """
     cfg = settings or get_settings()
-    wf = orchestrator or AnalysisWorkflowOrchestrator()
+    wf = orchestrator or build_default_orchestrator(
+        session_factory=session_factory,
+        task_id=task_id,
+        worker_id=worker_id,
+        settings=cfg,
+    )
     dlq_fn = dlq_publisher or _default_dlq_publish
     now = utcnow()
     lease_expires = now + timedelta(seconds=cfg.task_lease_ttl_seconds)
@@ -115,6 +129,7 @@ def execute_interview_analysis_job(
         media_type = task.interview.media_type
         job_role = task.interview.job_role
         experience_level = task.interview.experience_level
+        media_version = compute_media_version(task.interview)
         task.interview.status = "processing"
         session.commit()
 
@@ -147,15 +162,21 @@ def execute_interview_analysis_job(
                 job_role=job_role,
                 experience_level=experience_level,
                 work_dir=work_dir,
+                media_version=media_version,
+                whisper_model=cfg.whisper_model,
+                metrics_algorithm_version=cfg.metrics_algorithm_version,
+                gemini_model=cfg.gemini_model,
+                prompt_version=cfg.gemini_prompt_version,
+                rubric_version=RUBRIC_VERSION,
             )
             result = wf.run(pipeline_input, on_progress=_on_progress)
 
-        # Verify interview was NOT deleted while processing before marking completed.
+        # Verify interview was NOT deleted and worker STILL holds active lease before completion.
         with session_factory() as session:
             interview = session.get(Interview, interview_id)
             task_row = session.get(Task, task_id)
             if interview is None or interview.deleted_at is not None:
-                if task_row is not None:
+                if task_row is not None and task_row.worker_id == worker_id:
                     task_row.status = "cancelled"
                     task_row.current_stage = "cancelled"
                     task_row.completed_at = utcnow()
@@ -163,13 +184,20 @@ def execute_interview_analysis_job(
                 session.commit()
                 return {"status": "skipped", "reason": "deleted_during_processing"}
 
-            if task_row is not None:
-                task_row.status = "completed"
-                task_row.current_stage = "completed"
-                task_row.progress_pct = 100
-                task_row.completed_at = utcnow()
-                task_row.lease_expires_at = None
-                task_row.error_message = None
+            if (
+                task_row is None
+                or task_row.status != "processing"
+                or task_row.worker_id != worker_id
+            ):
+                session.rollback()
+                return {"status": "skipped", "reason": "stale_worker_lease_lost"}
+
+            task_row.status = "completed"
+            task_row.current_stage = "completed"
+            task_row.progress_pct = 100
+            task_row.completed_at = utcnow()
+            task_row.lease_expires_at = None
+            task_row.error_message = None
             interview.status = "completed"
             session.commit()
 
@@ -179,13 +207,22 @@ def execute_interview_analysis_job(
             "overall_score": result.overall_score,
         }
 
+    except StaleWorkerError as exc:
+        logger.warning(
+            "stale_worker_aborted",
+            task_id=str(task_id),
+            worker_id=worker_id,
+            reason=sanitize_error_message(exc),
+        )
+        return {"status": "skipped", "reason": "stale_worker_lease_lost"}
+
     except (TransientTaskError, TimeoutError, ConnectionError) as exc:
         err_msg = sanitize_error_message(exc)
         with session_factory() as session:
             task_row = session.get(Task, task_id)
             interview = session.get(Interview, interview_id)
-            if task_row is None:
-                return {"status": "failed", "error": err_msg}
+            if task_row is None or task_row.worker_id != worker_id:
+                return {"status": "skipped", "reason": "stale_worker_lease_lost"}
 
             next_attempt = task_row.attempt_count + 1
             task_row.attempt_count = next_attempt
@@ -220,6 +257,8 @@ def execute_interview_analysis_job(
         with session_factory() as session:
             task_row = session.get(Task, task_id)
             interview = session.get(Interview, interview_id)
+            if task_row is not None and task_row.worker_id != worker_id:
+                return {"status": "skipped", "reason": "stale_worker_lease_lost"}
             if task_row is not None:
                 task_row.status = "failed"
                 task_row.current_stage = "failed"
@@ -266,6 +305,42 @@ def analyze_interview_task(
             worker_id=worker_id,
         )
     except TransientTaskError as exc:
+        countdown = compute_retry_countdown(self.request.retries)
+        with factory() as session:
+            session.execute(
+                update(Task)
+                .where(Task.id == parsed_task_id, Task.status == "retrying")
+                .values(status="queued", current_stage="queued")
+            )
+            session.commit()
+        raise self.retry(exc=exc, countdown=countdown) from exc
+
+
+@celery_app.task(
+    name=TASK_SEND_NOTIFICATION,
+    bind=True,
+    acks_late=True,
+    reject_on_worker_lost=True,
+    max_retries=3,
+)
+def send_notification_task(
+    self: CeleryBaseTask,
+    *,
+    task_id: str,
+    **_kwargs: Any,
+) -> dict[str, Any]:
+    """Celery task entrypoint for asynchronous candidate email notification delivery."""
+    factory = _ensure_sync_factory()
+    worker_id = f"{socket.gethostname()}:{self.request.id or uuid.uuid4().hex}"
+    parsed_task_id = uuid.UUID(task_id)
+
+    try:
+        return execute_send_notification_job(
+            session_factory=factory,
+            task_id=parsed_task_id,
+            worker_id=worker_id,
+        )
+    except TransientNotificationError as exc:
         countdown = compute_retry_countdown(self.request.retries)
         with factory() as session:
             session.execute(

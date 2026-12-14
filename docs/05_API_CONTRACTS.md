@@ -165,14 +165,23 @@ All `/api/v1/*` error responses use a unified JSON envelope:
 - **Auth/RBAC**: Bearer JWT; `admin` or owning `recruiter`.
 - **Response (`200 OK`)**: `{ "message": "Session {session_id} deleted successfully.", "purge_task_id": "uuid" }`.
 
-#### Op #15 — `GET /api/v1/interviews/{session_id}/transcript`
-- **Auth/RBAC**: Bearer JWT; `admin`, owning `recruiter`, assigned `interviewer`.
-- **Response (`200 OK`)**: `{ "session_id": "uuid", "language": "en", "word_count": 397, "duration_seconds": 142.5, "full_text": "...", "segments": [{"start": 0.0, "end": 4.2, "text": "..."}] }`.
+#### Op #15 — `GET /api/v1/interviews/{session_id}/transcript` *(Phase 5 Implemented)*
+- **Auth/RBAC**: Bearer JWT; `admin` or assigned `interviewer` (`403 RESOURCE_ACCESS_DENIED` audited for candidates or unassigned interviewers).
+- **Response (`200 OK`)**: `{ "session_id": "uuid", "interview_id": "uuid", "language": "en", "provider": "groq", "model_name": "whisper-large-v3", "word_count": 397, "duration_seconds": 142.5, "is_silent": false, "full_text": "...", "segments": [{"start": 0.0, "end": 4.2, "text": "..."}], "created_at": "iso8601" }`.
 
-#### Op #16 — `GET /api/v1/interviews/{session_id}/export`
-- **Auth/RBAC**: Bearer JWT; `admin`, owning `recruiter`, assigned `interviewer`.
+#### Op #16 — `GET /api/v1/interviews/{session_id}/export` *(Phase 5 Implemented)*
+- **Auth/RBAC**: Bearer JWT; `admin` or assigned `interviewer`.
 - **Query**: `format=json|pdf`.
-- **Response (`200 OK`)**: Presigned S3 download redirect/URL or streamed `application/json` / `application/pdf`; writes `audit_logs` entry.
+- **Response (`200 OK`)**: For `format=json`, returns canonical sanitized JSON report (`requires_human_review: true`, `advisory_notice`, `model_metadata`, `supporting_evidence`, `assessment_limitations`); for `format=pdf`, returns short-lived presigned S3 GET URL `{ "session_id", "report_id", "version", "format": "pdf", "filename", "download_url", "expires_in" }`; writes `audit_logs` (`interview.report.exported`).
+
+#### Op #16A — `POST /api/v1/interviews/{session_id}/release` *(Phase 5.1 Implemented)*
+- **Auth/RBAC**: Bearer JWT; `admin` or assigned `interviewer` (`403` for candidates or unassigned interviewers).
+- **Preconditions**: Interview `status == "completed"` and persisted `Report` exists (`409 INTERVIEW_NOT_COMPLETED` / `404 REPORT_NOT_FOUND`).
+- **Response (`200 OK`)**: Idempotently transitions `release_status` to `"released"`, persists explicitly allowlisted `candidate_feedback_json`, and writes `audit_logs` (`interview.report.released`).
+
+#### Op #16B — `POST /api/v1/interviews/{session_id}/revoke-release` *(Phase 5.1 Implemented)*
+- **Auth/RBAC**: Bearer JWT; `admin` or assigned `interviewer`.
+- **Response (`200 OK`)**: Transitions `release_status` to `"revoked"`, clears `candidate_feedback_json`, immediately blocks subsequent candidate reads, notes previously downloaded copies cannot be recalled, and writes `audit_logs` (`interview.report.release_revoked`).
 
 #### Op #17 — `POST /api/v1/interviews/{session_id}/assignments`
 - **Auth/RBAC**: Bearer JWT; `admin` or owning `recruiter`.
@@ -188,20 +197,21 @@ All `/api/v1/*` error responses use a unified JSON envelope:
 - **Response (`202 Accepted`)**: `{ "task_id": "uuid", "session_id": "uuid", "status": "queued", "progress": 0, "attempt_count": 0, "message": "Task {task_id} re-queued for execution." }`.
 - **Errors**: `400 INVALID_STATE_TRANSITION` (only `failed` or `dead_lettered` tasks can be retried), `400 INTERVIEW_DELETED`, `409 ANALYSIS_ALREADY_IN_PROGRESS`.
 
-#### Op #20 — `POST /api/v1/email/send` *(Preserves `POST /api/email/send`)*
-- **Auth/RBAC**: Bearer JWT; `admin`, `recruiter`, or assigned `interviewer`.
-- **Request**: `{ "session_id": "uuid", "to_email": "candidate@example.com", "candidate_name": "Candidate" }`
-- **Response (`202 Accepted`)**: `{ "success": true, "task_id": "uuid", "message": "Email delivery queued for candidate@example.com" }`.
+#### Op #20 — `POST /api/v1/email/send` *(Phase 6 Implemented; Preserves `POST /api/email/send`)*
+- **Auth/RBAC**: Bearer JWT; `admin` or explicitly assigned `interviewer` (`403` for candidates or unassigned interviewers).
+- **Preconditions**: Latest `Report` must exist (`404 REPORT_NOT_FOUND`), must be actively released (`release_status == "released"` with valid `candidate_feedback_json`, else `409 REPORT_NOT_RELEASED`), `to_email` must match the recorded `interview.candidate_email` or linked `candidate_id` user email (`403 RECIPIENT_NOT_AUTHORIZED`), and no active `email_report` task may already be queued/processing (`409 EMAIL_ALREADY_IN_PROGRESS` unless same `idempotency_key`).
+- **Request**: `{ "session_id": "uuid", "to_email": "candidate@example.com", "candidate_name": "Candidate", "idempotency_key": "optional-string" }`
+- **Response (`202 Accepted`)**: `{ "success": true, "task_id": "uuid", "session_id": "uuid", "status": "queued", "message": "Email delivery queued for candidate@example.com" }`.
 
-#### Op #21 — `POST /api/v1/resumes/upload-and-match` *(Preserves `POST /api/resume/upload-and-match`)*
+#### Op #21 — `POST /api/v1/resumes/upload-and-match` *(Phase 6 Implemented; Preserves `POST /api/resume/upload-and-match`)*
 - **Auth/RBAC**: Bearer JWT; all active roles.
-- **Request (`multipart/form-data`)**: `file` (`.pdf`, `.docx`, `.doc`, `.txt`, max 10 MB), `job_role`, `job_description`.
-- **Response (`200 OK`)**: `{ "resume_id": "uuid", "job_role": "string", "match_score": 82.5, "matched_skills": [...], "missing_skills": [...], "recommendations": [...] }`.
+- **Request (`multipart/form-data`)**: `file` (`.pdf`, `.docx`, `.txt`, max 10 MiB, magic-byte & OOXML archive validated), `job_role`, `job_description`.
+- **Response (`200 OK`)**: `{ "resume_id": "uuid", "job_role": "string", "match_score": 82.5, "matched_skills": [...], "missing_skills": [...], "recommendations": [...], "experience_fit": "strong", "summary": "string", "s3_key": "resumes/...", "original_filename": "cv.pdf", "created_at": "iso8601" }`.
 
-#### Op #22 — `POST /api/v1/resumes/match-with-session` *(Preserves `POST /api/resume/match-with-session`)*
-- **Auth/RBAC**: Bearer JWT; `admin`, `recruiter`, or assigned `interviewer`.
-- **Request (`multipart/form-data`)**: `resume_file`, `session_id`, `job_role`.
-- **Response (`200 OK`)**: `{ "session_id": "uuid", "resume_id": "uuid", "job_role": "string", "resume_interview_alignment": { ... } }`.
+#### Op #22 — `POST /api/v1/resumes/match-with-session` *(Phase 6 Implemented; Preserves `POST /api/resume/match-with-session`)*
+- **Auth/RBAC**: Bearer JWT; `admin` or assigned `interviewer` (`403` for candidates or unassigned interviewers); requires completed session transcript (`409 TRANSCRIPT_NOT_READY` if absent).
+- **Request (`multipart/form-data`)**: `resume_file` (`.pdf`, `.docx`, `.txt`, max 10 MiB), `session_id`, `job_role` (optional override).
+- **Response (`200 OK`)**: `{ "session_id": "uuid", "resume_id": "uuid", "job_role": "string", "resume_interview_alignment": { "alignment_score": 82.0, "strengths_confirmed": [...], "gaps_or_discrepancies": [...], "follow_up_questions": [...], ... }, "s3_key": "resumes/...", "created_at": "iso8601" }`.
 
 #### Op #23 — `GET /api/v1/audit-logs`
 - **Auth/RBAC**: Bearer JWT; `admin` only.
