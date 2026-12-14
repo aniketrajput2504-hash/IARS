@@ -63,6 +63,18 @@ flowchart TD
 
 ---
 
+- **Candidate Report Visibility (`Decision 2` & `0003` Migration Implemented)**:
+  - `GET /api/v1/interviews/{session_id}` and `GET /api/dashboard/{session_id}` use strict allowlisted schemas (`CandidateInterviewDetailResponse`, `CandidateReleasedFeedbackSchema`, `CandidateDashboardDetailResponse`) when the caller is `candidate`.
+  - Reports default to `release_status = "pending"` (`0003_report_candidate_release.py` adds `release_status`, `released_at`, `released_by`, `candidate_feedback_json`, `revoked_at`, `revoked_by` on `reports`). Unreleased/revoked reports fail closed (`report_released: false, candidate_feedback: null`).
+  - Only `admin` or assigned `interviewer` may call `POST /api/v1/interviews/{session_id}/release` and `POST /api/v1/interviews/{session_id}/revoke-release` (idempotent & concurrency-safe). Regenerated report versions reset `release_status` to `"pending"`. Note: revoking release immediately blocks subsequent candidate API reads, while previously downloaded copies cannot be recalled.
+- **Interviewer Auto-Assignment (`Decision 3` Implemented)**:
+  - When an `interviewer` uploads an interview (`POST /api/v1/interviews/presign`, `/upload`, `/api/upload/`), valid `candidate_name`, `candidate_email`, and explicit `candidate_consent=true` are enforced server-side, a matching active `candidate` account is linked by email, and an `InterviewAssignment(assignment_role="lead_interviewer")` + `interview.assignment.auto_created` audit entry are committed in the same transaction. Interviewers cannot assign themselves to existing interviews (`403`).
+- **Administrator & Interviewer Transcript/Export Auditing (`Decision 4` Implemented)**:
+  - `GET /api/v1/interviews/{session_id}/transcript` requires explicit assignment (`interviewer`) OR explicit documented `access_reason` (`?reason=` or `X-Access-Reason`, `>= 5` chars) for `admin` break-glass reads (`403 EXPLICIT_ACCESS_REASON_REQUIRED` if missing).
+  - Every granted or denied transcript read (`interview.transcript.viewed`) and report export (`interview.report.exported`) records `actor_id`, `actor_role`, `resource_type`, `session_id`, `request_id`, UTC `created_at`, `outcome`, and `access_reason` without logging transcript text, tokens, or credentials.
+
+---
+
 ## 4. Enforcement Implementation Pattern
 
 1. **FastAPI Dependency Injection**:

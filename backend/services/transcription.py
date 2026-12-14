@@ -1,13 +1,21 @@
-import os
 import asyncio
+import os
+from functools import lru_cache
+
 from groq import Groq
 from utils.video_utils import extract_audio_from_video
 
-_groq_client = Groq(api_key=os.getenv("GROQ_API_KEY"))
-
 AUDIO_EXTENSIONS = {".mp3", ".wav", ".m4a", ".ogg", ".flac"}
 VIDEO_EXTENSIONS = {".mp4", ".webm", ".mov", ".avi"}
-MAX_FILE_SIZE_MB  = 25
+MAX_FILE_SIZE_MB = 25
+
+
+@lru_cache(maxsize=1)
+def _get_groq_client() -> Groq:
+    api_key = os.getenv("GROQ_API_KEY", "").strip()
+    if not api_key:
+        raise RuntimeError("GROQ_API_KEY is not configured.")
+    return Groq(api_key=api_key, timeout=float(os.getenv("WHISPER_TIMEOUT_SECONDS", "120")))
 
 
 async def transcribe_audio(file_path: str) -> str:
@@ -29,14 +37,17 @@ async def transcribe_audio(file_path: str) -> str:
 
 
 def _whisper_transcribe(audio_path: str) -> str:
+    client = _get_groq_client()
     with open(audio_path, "rb") as audio_file:
-        response = _groq_client.audio.transcriptions.create(
-            model="whisper-large-v3",
+        response = client.audio.transcriptions.create(
+            model=os.getenv("WHISPER_MODEL", "whisper-large-v3"),
             file=audio_file,
-            response_format="text",
-            language="en"
+            response_format="verbose_json",
+            timestamp_granularities=["segment"],
         )
-    return response if isinstance(response, str) else response.text
+    if isinstance(response, str):
+        return response
+    return getattr(response, "text", "") or ""
 
 
 async def transcribe_with_timestamps(file_path: str) -> dict:
@@ -50,12 +61,13 @@ async def transcribe_with_timestamps(file_path: str) -> dict:
 
 
 def _whisper_verbose(audio_path: str) -> dict:
+    client = _get_groq_client()
     with open(audio_path, "rb") as audio_file:
-        response = _groq_client.audio.transcriptions.create(
-            model="whisper-large-v3",
+        response = client.audio.transcriptions.create(
+            model=os.getenv("WHISPER_MODEL", "whisper-large-v3"),
             file=audio_file,
             response_format="verbose_json",
-            timestamp_granularities=["segment"]
+            timestamp_granularities=["segment"],
         )
     return response.model_dump() if hasattr(response, "model_dump") else dict(response)
 

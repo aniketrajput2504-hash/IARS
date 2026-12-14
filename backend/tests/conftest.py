@@ -88,9 +88,20 @@ class FakeRedis:
 class _FakeBody:
     def __init__(self, data: bytes) -> None:
         self._data = data
+        self._pos = 0
 
-    def read(self) -> bytes:
-        return self._data
+    def read(self, amt: int | None = None) -> bytes:
+        if amt is None or amt < 0:
+            chunk = self._data[self._pos :]
+            self._pos = len(self._data)
+            return chunk
+        chunk = self._data[self._pos : self._pos + amt]
+        self._pos += len(chunk)
+        return chunk
+
+    def iter_chunks(self, chunk_size: int = 1024):
+        while self._pos < len(self._data):
+            yield self.read(chunk_size)
 
     def close(self) -> None:
         return None
@@ -129,10 +140,16 @@ class FakeBotoS3Client:
         )
 
     def put_object(
-        self, Bucket: str, Key: str, Body: bytes, ContentType: str = "application/octet-stream", **_
+        self,
+        Bucket: str,
+        Key: str,
+        Body: Any,
+        ContentType: str = "application/octet-stream",
+        **_: Any,
     ) -> dict[str, Any]:
-        etag = hashlib.md5(Body).hexdigest()
-        self.objects[(Bucket, Key)] = (bytes(Body), ContentType, etag)
+        payload = Body.read() if hasattr(Body, "read") else bytes(Body)
+        etag = hashlib.md5(payload).hexdigest()
+        self.objects[(Bucket, Key)] = (payload, ContentType, etag)
         return {"ETag": f'"{etag}"'}
 
     def create_multipart_upload(

@@ -1,8 +1,10 @@
 import os
+import shutil
 import subprocess
-import tempfile
 
 FFMPEG_BINARY = os.getenv("FFMPEG_PATH", "ffmpeg")
+FFPROBE_BINARY = os.getenv("FFPROBE_PATH", "ffprobe")
+MEDIA_SUBPROCESS_TIMEOUT = int(os.getenv("FFMPEG_TIMEOUT_SECONDS", "300"))
 
 
 async def extract_audio_from_video(video_path: str) -> str:
@@ -22,8 +24,17 @@ def _extract_audio_sync(video_path: str) -> str:
         "-ac", "1",
         audio_path
     ]
-    result = subprocess.run(cmd, capture_output=True, text=True)
+    result = subprocess.run(
+        cmd,
+        capture_output=True,
+        text=True,
+        shell=False,
+        timeout=MEDIA_SUBPROCESS_TIMEOUT,
+        check=False,
+    )
     if result.returncode != 0:
+        if os.path.exists(audio_path):
+            os.remove(audio_path)
         raise RuntimeError(f"FFmpeg audio extraction failed:\n{result.stderr}")
     return audio_path
 
@@ -31,10 +42,12 @@ def _extract_audio_sync(video_path: str) -> str:
 def extract_frames_from_video(
     video_path: str,
     sample_rate: int = 30,
-    output_dir: str = None
+    output_dir: str | None = None
 ) -> list[str]:
     if output_dir is None:
-        output_dir = tempfile.mkdtemp(prefix="frames_")
+        raise ValueError(
+            "output_dir must be provided explicitly to prevent temporary directory leaks."
+        )
     os.makedirs(output_dir, exist_ok=True)
     output_pattern = os.path.join(output_dir, "frame_%04d.jpg")
     cmd = [
@@ -44,9 +57,19 @@ def extract_frames_from_video(
         "-q:v", "2",
         output_pattern
     ]
-    result = subprocess.run(cmd, capture_output=True, text=True)
+    try:
+        result = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            shell=False,
+            timeout=MEDIA_SUBPROCESS_TIMEOUT,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError("FFmpeg frame extraction timed out.") from exc
     if result.returncode != 0:
-        print(f"[video_utils] Frame extraction warning: {result.stderr}")
+        shutil.rmtree(output_dir, ignore_errors=True)
         return []
     return sorted([
         os.path.join(output_dir, f)
@@ -57,17 +80,38 @@ def extract_frames_from_video(
 
 def get_video_metadata(video_path: str) -> dict:
     import json
-    cmd = ["ffprobe", "-v", "quiet", "-print_format", "json",
+    cmd = [FFPROBE_BINARY, "-v", "quiet", "-print_format", "json",
            "-show_streams", "-show_format", video_path]
-    result = subprocess.run(cmd, capture_output=True, text=True)
+    result = subprocess.run(
+        cmd,
+        capture_output=True,
+        text=True,
+        shell=False,
+        timeout=30,
+        check=False,
+    )
     if result.returncode != 0:
         return {"error": result.stderr}
     return json.loads(result.stdout)
 
 
 def is_video_file(file_path: str) -> bool:
-    return os.path.splitext(file_path)[-1].lower() in {".mp4", ".webm", ".mov", ".avi", ".mkv", ".flv"}
+    return os.path.splitext(file_path)[-1].lower() in {
+        ".mp4",
+        ".webm",
+        ".mov",
+        ".avi",
+        ".mkv",
+        ".flv",
+    }
 
 
 def is_audio_file(file_path: str) -> bool:
-    return os.path.splitext(file_path)[-1].lower() in {".mp3", ".wav", ".m4a", ".ogg", ".flac", ".aac"}
+    return os.path.splitext(file_path)[-1].lower() in {
+        ".mp3",
+        ".wav",
+        ".m4a",
+        ".ogg",
+        ".flac",
+        ".aac",
+    }

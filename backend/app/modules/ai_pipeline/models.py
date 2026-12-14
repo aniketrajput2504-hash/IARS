@@ -97,7 +97,12 @@ class Report(UUIDPrimaryKeyMixin, Base):
             "overall_score BETWEEN 0 AND 100",
             name="reports_overall_score_range",
         ),
+        CheckConstraint(
+            "release_status IN ('pending', 'released', 'revoked')",
+            name="reports_release_status_valid",
+        ),
         Index("ix_reports_overall_score", "overall_score"),
+        Index("ix_reports_interview_release_status", "interview_id", "release_status"),
         Index(
             "ix_reports_dimension_scores_gin",
             "dimension_scores_json",
@@ -126,6 +131,24 @@ class Report(UUIDPrimaryKeyMixin, Base):
     )
     full_payload_json: Mapped[dict[str, Any]] = mapped_column(
         JSONBType, nullable=False, default=dict
+    )
+    release_status: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="pending", server_default="pending"
+    )
+    released_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    released_by: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    candidate_feedback_json: Mapped[dict[str, Any] | None] = mapped_column(
+        JSONBType, nullable=True, default=None
+    )
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_by: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow, server_default=func.now()

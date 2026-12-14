@@ -2,6 +2,7 @@ import asyncio
 import hashlib
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import boto3
@@ -222,6 +223,153 @@ class S3StorageService:
                 raise StorageError("Object storage service unavailable.") from exc
 
         return await asyncio.to_thread(_read_range)
+
+    def download_to_file_sync(
+        self,
+        *,
+        key: str,
+        dest_path: str | Path,
+        bucket: str | None = None,
+        max_bytes: int | None = None,
+        chunk_size: int = 65536,
+    ) -> Path:
+        """Stream an object from S3/MinIO to a local destination path synchronously."""
+        target_bucket = bucket or self.bucket
+        target_path = Path(dest_path)
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+        total_written = 0
+
+        try:
+            resp = self._get_client().get_object(Bucket=target_bucket, Key=key)
+            body = resp["Body"]
+            try:
+                with target_path.open("wb") as fh:
+                    if hasattr(body, "iter_chunks"):
+                        iterator = body.iter_chunks(chunk_size=chunk_size)
+                        for chunk in iterator:
+                            if not chunk:
+                                continue
+                            total_written += len(chunk)
+                            if max_bytes is not None and total_written > max_bytes:
+                                raise BadRequestError(
+                                    f"Downloaded object '{key}' exceeds limit "
+                                    f"of {max_bytes} bytes.",
+                                    code="FILE_TOO_LARGE",
+                                )
+                            fh.write(chunk)
+                    else:
+                        while True:
+                            chunk = body.read(chunk_size)
+                            if not chunk:
+                                break
+                            total_written += len(chunk)
+                            if max_bytes is not None and total_written > max_bytes:
+                                raise BadRequestError(
+                                    f"Downloaded object '{key}' exceeds limit "
+                                    f"of {max_bytes} bytes.",
+                                    code="FILE_TOO_LARGE",
+                                )
+                            fh.write(chunk)
+            finally:
+                if hasattr(body, "close"):
+                    body.close()
+            return target_path
+        except (BadRequestError, StorageObjectNotFoundError):
+            target_path.unlink(missing_ok=True)
+            raise
+        except ClientError as exc:
+            target_path.unlink(missing_ok=True)
+            if self._is_not_found(exc):
+                raise StorageObjectNotFoundError(
+                    f"Object '{key}' does not exist in bucket '{target_bucket}'."
+                ) from exc
+            logger.error("s3_download_failed", bucket=target_bucket, key=key, error=str(exc))
+            raise StorageError("Failed to download object from storage.") from exc
+        except BotoCoreError as exc:
+            target_path.unlink(missing_ok=True)
+            logger.error(
+                "s3_download_botocore_error", bucket=target_bucket, key=key, error=str(exc)
+            )
+            raise StorageError("Object storage service unavailable.") from exc
+        except Exception:
+            target_path.unlink(missing_ok=True)
+            raise
+
+    async def download_to_file(
+        self,
+        *,
+        key: str,
+        dest_path: str | Path,
+        bucket: str | None = None,
+        max_bytes: int | None = None,
+    ) -> Path:
+        """Async wrapper around streaming S3/MinIO object download to disk."""
+        return await asyncio.to_thread(
+            self.download_to_file_sync,
+            key=key,
+            dest_path=dest_path,
+            bucket=bucket,
+            max_bytes=max_bytes,
+        )
+
+    def upload_file_sync(
+        self,
+        *,
+        key: str,
+        src_path: str | Path,
+        content_type: str = "application/octet-stream",
+        bucket: str | None = None,
+    ) -> None:
+        """Upload a local file to S3/MinIO synchronously (for Celery workers)."""
+        target_bucket = bucket or self.bucket
+        source = Path(src_path)
+        extra_args: dict[str, Any] = {"ContentType": content_type}
+        if self._settings.s3_sse_algorithm:
+            extra_args["ServerSideEncryption"] = self._settings.s3_sse_algorithm
+        try:
+            with source.open("rb") as fh:
+                self._get_client().put_object(
+                    Bucket=target_bucket,
+                    Key=key,
+                    Body=fh,
+                    **extra_args,
+                )
+        except (ClientError, BotoCoreError) as exc:
+            logger.error("s3_upload_file_failed", bucket=target_bucket, key=key, error=str(exc))
+            raise StorageError("Failed to upload artifact to storage.") from exc
+
+    def upload_bytes_sync(
+        self,
+        *,
+        key: str,
+        data: bytes,
+        content_type: str = "application/octet-stream",
+        bucket: str | None = None,
+    ) -> None:
+        """Upload raw bytes to S3/MinIO synchronously (for generated PDF/JSON exports)."""
+        target_bucket = bucket or self.bucket
+        extra_args: dict[str, Any] = {"ContentType": content_type}
+        if self._settings.s3_sse_algorithm:
+            extra_args["ServerSideEncryption"] = self._settings.s3_sse_algorithm
+        try:
+            self._get_client().put_object(
+                Bucket=target_bucket,
+                Key=key,
+                Body=data,
+                **extra_args,
+            )
+        except (ClientError, BotoCoreError) as exc:
+            logger.error("s3_upload_bytes_failed", bucket=target_bucket, key=key, error=str(exc))
+            raise StorageError("Failed to upload export artifact to storage.") from exc
+
+    def delete_object_sync(self, key: str, *, bucket: str | None = None) -> None:
+        """Delete an S3/MinIO object synchronously (idempotent)."""
+        target_bucket = bucket or self.bucket
+        try:
+            self._get_client().delete_object(Bucket=target_bucket, Key=key)
+        except (ClientError, BotoCoreError) as exc:
+            logger.warning("s3_delete_sync_failed", bucket=target_bucket, key=key, error=str(exc))
+            raise StorageError("Failed to delete object from storage.") from exc
 
     async def delete_object(self, key: str) -> None:
         """Delete an object from S3/MinIO (idempotent)."""

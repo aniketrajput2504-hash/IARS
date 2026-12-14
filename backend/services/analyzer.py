@@ -1,95 +1,31 @@
-import os
-import json
+"""Restored interview transcript analyzer (`P5-T4`).
+
+Replaces the defective Anthropic resume-matching code that previously overwrote
+this module, delegating directly to the Phase 5 `GeminiInterviewScorer` (`google-genai`,
+configurable `GEMINI_MODEL=gemini-2.5-flash`). Resume matching remains scheduled
+for Phase 6 inside `app/modules/resumes/`.
+"""
+
 import asyncio
-import anthropic
+from typing import Any
 
-client = anthropic.Anthropic(api_key=os.getenv("ANTHROPIC_API_KEY"))
-CLAUDE_MODEL = os.getenv("CLAUDE_MODEL", "claude-sonnet-4-20250514")
-
-SYSTEM_PROMPT = """
-You are an expert ATS (Applicant Tracking System) and career advisor.
-Analyze the resume content against the job role and return ONLY valid JSON with no markdown fences:
-{
-  "match_score": <0-100>,
-  "matched_skills": ["skill1", "skill2"],
-  "missing_skills": ["skill3", "skill4"],
-  "experience_alignment": "<strong|moderate|weak>",
-  "education_relevance": "<high|medium|low>",
-  "recommendations": ["Tip 1", "Tip 2", "Tip 3"],
-  "summary": "<2-3 sentence assessment>"
-}
-"""
+from app.modules.ai_pipeline.scorer import GeminiInterviewScorer
 
 
-async def match_resume_to_role(
-    resume_path: str,
-    job_role: str,
-    job_description: str = "",
-    transcript: str = ""
-) -> dict:
-    """Match a resume file against a job role using Claude AI."""
-    resume_text = await asyncio.to_thread(_extract_resume_text, resume_path)
-
-    if not resume_text.strip():
-        return {
-            "match_score": 0,
-            "matched_skills": [],
-            "missing_skills": [],
-            "recommendations": ["Could not extract text from resume file."],
-            "summary": "Resume parsing failed."
-        }
-
-    user_prompt = f"""
-Job Role: {job_role}
-Job Description: {job_description or "Not provided"}
-
-Resume Content:
-\"\"\"
-{resume_text[:4000]}
-\"\"\"
-"""
-    if transcript:
-        user_prompt += f"\nInterview Transcript (for holistic alignment):\n\"\"\"\n{transcript[:2000]}\n\"\"\""
-
-    return await asyncio.to_thread(_call_claude, SYSTEM_PROMPT + "\n\n" + user_prompt)
-
-
-def _extract_resume_text(resume_path: str) -> str:
-    ext = os.path.splitext(resume_path)[-1].lower()
-    if ext == ".pdf":
-        return _extract_pdf(resume_path)
-    elif ext in (".docx", ".doc"):
-        return _extract_docx(resume_path)
-    elif ext == ".txt":
-        with open(resume_path, "r", encoding="utf-8", errors="ignore") as f:
-            return f.read()
-    return ""
-
-
-def _extract_pdf(path: str) -> str:
-    try:
-        import pdfplumber
-        with pdfplumber.open(path) as pdf:
-            return "\n".join(page.extract_text() or "" for page in pdf.pages)
-    except Exception as e:
-        return f"PDF extraction error: {e}"
-
-
-def _extract_docx(path: str) -> str:
-    try:
-        import docx
-        doc = docx.Document(path)
-        return "\n".join(p.text for p in doc.paragraphs)
-    except Exception as e:
-        return f"DOCX extraction error: {e}"
-
-
-def _call_claude(full_prompt: str) -> dict:
-    response = client.messages.create(
-        model=CLAUDE_MODEL,
-        max_tokens=1000,
-        temperature=0.2,
-        messages=[{"role": "user", "content": full_prompt}]
+async def analyze_transcript(
+    transcript: str,
+    job_role: str = "Software Engineer",
+    experience_level: str = "mid",
+    audio_metrics: dict[str, Any] | None = None,
+    job_requirements: str | None = None,
+) -> dict[str, Any]:
+    """Asynchronously evaluate an interview transcript using Google Gemini."""
+    scorer = GeminiInterviewScorer()
+    return await asyncio.to_thread(
+        scorer.analyze,
+        transcript=transcript,
+        job_role=job_role,
+        experience_level=experience_level,
+        metrics=audio_metrics,
+        job_requirements=job_requirements,
     )
-    raw = response.content[0].text.strip().replace("```json", "").replace("```", "").strip()
-    return json.loads(raw)

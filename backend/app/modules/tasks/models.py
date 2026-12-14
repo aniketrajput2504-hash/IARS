@@ -47,6 +47,7 @@ class Task(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             "ix_tasks_processing_lease",
             "lease_expires_at",
             postgresql_where=text("status = 'processing'"),
+            sqlite_where=text("status = 'processing'"),
         ),
         Index(
             "uq_tasks_active_interview_type",
@@ -54,6 +55,9 @@ class Task(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             "task_type",
             unique=True,
             postgresql_where=text(
+                "interview_id IS NOT NULL AND status IN ('queued', 'processing', 'retrying')"
+            ),
+            sqlite_where=text(
                 "interview_id IS NOT NULL AND status IN ('queued', 'processing', 'retrying')"
             ),
         ),

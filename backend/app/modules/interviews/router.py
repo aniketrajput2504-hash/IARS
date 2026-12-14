@@ -1,6 +1,7 @@
 import uuid
+from typing import Literal
 
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Depends, Header, Query, Request, status
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError as PydanticValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,12 +13,18 @@ from app.modules.auth.dependencies import get_current_active_user, require_roles
 from app.modules.interviews.schemas import (
     AssignmentCreateRequest,
     AssignmentResponse,
+    CandidateInterviewDetailResponse,
     InterviewDetailResponse,
     InterviewListResponse,
     InterviewSummary,
     MediaDownloadResponse,
     PresignUploadRequest,
     PresignUploadResponse,
+    ReportExportPdfUrlResponse,
+    ReportReleaseRequest,
+    ReportReleaseResponse,
+    ReportRevokeRequest,
+    TranscriptResponse,
     UploadCompleteResponse,
     UploadConfirmRequest,
 )
@@ -115,6 +122,8 @@ async def upload_interview(
         experience_level = str(form.get("experience_level") or "mid")
         cand_name_raw = form.get("candidate_name")
         cand_email_raw = form.get("candidate_email")
+        cand_consent_raw = str(form.get("candidate_consent") or "").strip().lower()
+        cand_consent = cand_consent_raw in {"true", "1", "yes", "on"}
 
         interview = await service.upload_multipart(
             file=file_obj,
@@ -123,6 +132,7 @@ async def upload_interview(
             experience_level=experience_level,
             candidate_name=str(cand_name_raw) if cand_name_raw else None,
             candidate_email=str(cand_email_raw) if cand_email_raw else None,
+            candidate_consent=cand_consent,
             ip_address=ip_address,
         )
         body = UploadCompleteResponse(
@@ -203,21 +213,138 @@ async def list_interviews(
     )
 
 
-@router.get("/{session_id}", response_model=InterviewDetailResponse)
+@router.get(
+    "/{session_id}",
+    response_model=CandidateInterviewDetailResponse | InterviewDetailResponse,
+)
 async def get_interview(
     session_id: uuid.UUID,
     request: Request,
     current_user: User = Depends(get_current_active_user),
     session: AsyncSession = Depends(get_db_session),
-) -> InterviewDetailResponse:
-    """Fetch an interview session after enforcing resource-level RBAC."""
+) -> CandidateInterviewDetailResponse | InterviewDetailResponse:
+    """Fetch role-scoped interview detail (allowlisted schema for candidates)."""
     ip_address = request.client.host if request.client else None
-    interview = await InterviewService(session).get_interview(
+    svc = InterviewService(session)
+    interview, report = await svc.get_interview_detail_for_actor(
         session_id=session_id,
         actor=current_user,
         ip_address=ip_address,
     )
-    return InterviewDetailResponse.model_validate(interview)
+    if current_user.role == "candidate":
+        return svc.build_candidate_interview_detail(interview, report)
+
+    detail = InterviewDetailResponse.model_validate(interview)
+    if report is not None:
+        sanitized = svc.sanitize_report_payload(report)
+        detail.latest_overall_score = int(sanitized.get("overall_score", 0))
+        detail.latest_report = sanitized
+    return detail
+
+
+@router.get("/{session_id}/transcript", response_model=TranscriptResponse)
+async def get_interview_transcript(
+    session_id: uuid.UUID,
+    request: Request,
+    reason: str | None = Query(default=None, max_length=300),
+    x_access_reason: str | None = Header(default=None, alias="X-Access-Reason"),
+    actor: User = Depends(require_roles("admin", "interviewer")),
+    session: AsyncSession = Depends(get_db_session),
+) -> TranscriptResponse:
+    """Retrieve persisted Whisper transcript after explicit permission & audit logging."""
+    ip_address = request.client.host if request.client else None
+    access_reason = reason or x_access_reason
+    interview, transcript = await InterviewService(session).get_interview_transcript(
+        session_id=session_id,
+        actor=actor,
+        access_reason=access_reason,
+        ip_address=ip_address,
+    )
+    return TranscriptResponse(
+        session_id=interview.session_id,
+        interview_id=interview.id,
+        language=transcript.language,
+        provider=transcript.provider,
+        model_name=transcript.model_name,
+        word_count=transcript.word_count,
+        duration_seconds=transcript.duration_seconds,
+        is_silent=(transcript.word_count == 0 and len(transcript.segments_json or []) == 0),
+        full_text=transcript.full_text,
+        segments=list(transcript.segments_json or []),
+        created_at=transcript.created_at,
+    )
+
+
+@router.get(
+    "/{session_id}/export",
+    response_model=ReportExportPdfUrlResponse | None,
+)
+async def export_interview_report(
+    session_id: uuid.UUID,
+    request: Request,
+    format: Literal["json", "pdf"] = Query(default="json"),
+    reason: str | None = Query(default=None, max_length=300),
+    x_access_reason: str | None = Header(default=None, alias="X-Access-Reason"),
+    actor: User = Depends(require_roles("admin", "interviewer")),
+    session: AsyncSession = Depends(get_db_session),
+    storage: S3StorageService = Depends(get_storage_service),
+) -> JSONResponse | ReportExportPdfUrlResponse:
+    """Export canonical JSON report or authorized short-lived PDF S3 download URL."""
+    ip_address = request.client.host if request.client else None
+    access_reason = reason or x_access_reason
+    exported = await InterviewService(session, storage=storage).export_interview_report(
+        session_id=session_id,
+        export_format=format,
+        actor=actor,
+        access_reason=access_reason,
+        ip_address=ip_address,
+    )
+    if exported["format"] == "json":
+        return JSONResponse(status_code=status.HTTP_200_OK, content=exported["payload"])
+    return ReportExportPdfUrlResponse(
+        session_id=exported["session_id"],
+        report_id=exported["report_id"],
+        version=exported["version"],
+        filename=exported["filename"],
+        download_url=exported["download_url"],
+        expires_in=exported["expires_in"],
+    )
+
+
+@router.post("/{session_id}/release", response_model=ReportReleaseResponse)
+async def release_interview_report(
+    session_id: uuid.UUID,
+    request: Request,
+    payload: ReportReleaseRequest | None = None,
+    actor: User = Depends(require_roles("admin", "interviewer")),
+    session: AsyncSession = Depends(get_db_session),
+) -> ReportReleaseResponse:
+    """Release allowlisted candidate-facing feedback (admin or assigned interviewer)."""
+    ip_address = request.client.host if request.client else None
+    return await InterviewService(session).release_interview_report(
+        session_id=session_id,
+        payload=payload or ReportReleaseRequest(),
+        actor=actor,
+        ip_address=ip_address,
+    )
+
+
+@router.post("/{session_id}/revoke-release", response_model=ReportReleaseResponse)
+async def revoke_report_release(
+    session_id: uuid.UUID,
+    request: Request,
+    payload: ReportRevokeRequest | None = None,
+    actor: User = Depends(require_roles("admin", "interviewer")),
+    session: AsyncSession = Depends(get_db_session),
+) -> ReportReleaseResponse:
+    """Revoke candidate feedback release immediately (cannot recall prior downloads)."""
+    ip_address = request.client.host if request.client else None
+    return await InterviewService(session).revoke_report_release(
+        session_id=session_id,
+        payload=payload or ReportRevokeRequest(),
+        actor=actor,
+        ip_address=ip_address,
+    )
 
 
 @router.get("/{session_id}/media", response_model=MediaDownloadResponse)

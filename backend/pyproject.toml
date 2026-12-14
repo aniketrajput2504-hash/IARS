@@ -25,6 +25,7 @@ dependencies = [
     "pydub>=0.25.1",
     "pdfplumber>=0.11.4",
     "python-docx>=1.1.2",
+    "reportlab>=4.2.0",
     "jinja2>=3.1.4",
     "python-dotenv>=1.0.1",
 ]
@@ -58,6 +59,8 @@ markers = [
     "redis: integration tests requiring a live Redis instance",
     "minio: integration tests requiring a live MinIO/S3 instance",
     "celery_live: integration tests requiring live Celery workers, Redis, and PostgreSQL",
+    "media: integration tests requiring real ffmpeg/ffprobe binaries",
+    "live_ai: integration tests calling live Groq/Gemini APIs when explicitly authorized",
 ]
 
 [tool.ruff]

@@ -136,7 +136,7 @@ def test_ai_pipeline_boundary_fails_without_ports_and_runs_with_doubles(
 
     assert result.overall_score == 82
     assert result.report_id is not None
-    assert [p for _, p in stages] == [10, 25, 45, 65, 85, 95]
+    assert [p for _, p in stages] == [10, 20, 50, 65, 85, 95]
 
 
 def test_worker_temp_cleanup_restricts_to_designated_directory(tmp_path: Path) -> None:
