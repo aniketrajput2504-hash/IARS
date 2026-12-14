@@ -1,7 +1,7 @@
 # 16 — Implementation Progress Tracker
 
-> **Last Updated**: 2026-12-11  
-> **Current Active Phase**: **Phase 4 — IMPLEMENTATION COMPLETE — LIVE INTEGRATION VERIFICATION BLOCKED (Awaiting Phase 5 Approval)**
+> **Last Updated**: 2026-12-14  
+> **Current Active Phase**: **Phase 7 (`P7-T1`–`P7-T5`) — IMPLEMENTATION COMPLETE — PRELIMINARY VERIFICATION PASSED / LIVE FULL-STACK VERIFICATION BLOCKED** *(Phase 5.1 & Phase 6 live gates remain mandatory).*
 
 ---
 
@@ -14,9 +14,9 @@
 | **Phase 2** | Authentication, RBAC & Audit Logging | **Implementation Complete — Preliminary Tests Passing** | 100% | `P2-T1`–`P2-T5` implemented & verified on SQLite + FakeRedis; live PG/Redis integration pending |
 | **Phase 3** | AWS S3 Storage & Interview Ingestion | **Implementation Complete — Preliminary Tests Passing** | 100% | `P3-T1`–`P3-T4` implemented & verified with SQLite + `FakeBotoS3Client`; live PG/Redis/MinIO/Docker gate pending |
 | **Phase 4** | Asynchronous Celery Workers & Transactional Outbox | **IMPLEMENTATION COMPLETE — LIVE INTEGRATION VERIFICATION BLOCKED** | 100% | `P4-T1`–`P4-T4` implemented & verified with preliminary mocked/SQLite tests; live PG/Redis/MinIO/Celery/Docker verification blocked locally |
-| **Phase 5** | AI Pipeline Stabilization & Upgrades | Not Started | 0% | Blocked by Phase 4 (`analyzer.py` defect tracked) |
-| **Phase 6** | Resume Matching & Async Email Delivery | Not Started | 0% | Blocked by Phase 5 |
-| **Phase 7** | React Frontend Application | Not Started | 0% | Blocked by Phase 6 |
+| **Phase 5** | AI Pipeline Stabilization & Upgrades | **Implementation Complete — Live Verification Blocked** | 100% | `P5-T1`–`P5-T5` implemented & verified with mocked AI/FFmpeg + SQLite; live PG/Redis/MinIO/FFmpeg/Groq/Gemini verification pending |
+| **Phase 6** | Resume Matching & Async Email Delivery | **IMPLEMENTATION COMPLETE — PRELIMINARY VERIFICATION PASSING / LIVE INFRASTRUCTURE VERIFICATION BLOCKED** | 100% | `P6-T1`–`P6-T2` implemented & verified on SQLite + FakeS3 + mocked Gemini/SMTP/SES; Phase 5.1 & Phase 6 live PG/Redis/MinIO/Mailpit/Celery/AI verification remain unwaived and blocked locally |
+| **Phase 7** | React Frontend Application | **IMPLEMENTATION COMPLETE — PRELIMINARY VERIFICATION PASSED / LIVE FULL-STACK VERIFICATION BLOCKED** | 100% | `P7-T1`–`P7-T5` SPA implemented (`frontend/`) and verified via `typecheck`, `lint`, `vite build`, Vitest + MSW (`6/6`), and Playwright mocked Chrome E2E (`1/1`); live backend/Docker full-stack E2E remains blocked pending Phase 5.1/6 live infra gates |
 | **Phase 8** | Security Hardening, Observability & Load Testing | Not Started | 0% | Blocked by Phase 7 |
 | **Phase 9** | AWS Production Infrastructure & CI/CD Rollout | Not Started | 0% | Blocked by Phase 8 |
 
@@ -73,18 +73,18 @@
 | `P4-T2` | Phase 4 | Independent Transactional Outbox relay, `FOR UPDATE SKIP LOCKED` + lease claim recovery | Done (Live PG/Redis pending) |
 | `P4-T3` | Phase 4 | `POST /analyze` (`202`), `GET /tasks/{task_id}`, `POST /tasks/{task_id}/retry`, state machine & legacy `/api/analyze/` | Done |
 | `P4-T4` | Phase 4 | Maintenance workers (`s3_purge`, stuck-task reaper, outbox recovery, temp cleanup) + Phase 5 AI ports + Compose | Done (Live worker pending) |
-| `P5-T1` | Phase 5 | Hardened FFmpeg/ffprobe wrapper + temp dir cleanup | Pending |
-| `P5-T2` | Phase 5 | Groq Whisper `verbose_json` timestamps + >24MB audio chunking | Pending |
-| `P5-T3` | Phase 5 | Fix `duration_seconds: 0.0` bug & real pause/WPM metrics | Pending |
-| `P5-T4` | Phase 5 | Restore & upgrade `analyzer.py` (`google-genai` structured rubric) | Pending |
-| `P5-T5` | Phase 5 | Upgrade emotion detector, report builder, `/transcript` & `/export` | Pending |
-| `P6-T1` | Phase 6 | Upgrade resume matcher (`google-genai`, magic-byte checks, S3 + DB) | Pending |
-| `P6-T2` | Phase 6 | Async email worker (`notifications` queue, SES/SMTP, legacy adapter) | Pending |
-| `P7-T1` | Phase 7 | React + TypeScript + Vite scaffold & auth token interceptor | Pending |
-| `P7-T2` | Phase 7 | Login/Register & RBAC navigation shell | Pending |
-| `P7-T3` | Phase 7 | Presigned S3 upload wizard & async task progress UI | Pending |
-| `P7-T4` | Phase 7 | Report dashboard, charts, transcript viewer, export & email UI | Pending |
-| `P7-T5` | Phase 7 | Resume matcher UI & Admin panel | Pending |
+| `P5-T1` | Phase 5 | Content-based media validation, `ffprobe` duration extraction (fixes `0.0`s defect), FFmpeg 16kHz mono extraction & configurable >24MB chunking | Done (Live FFmpeg pending) |
+| `P5-T2` | Phase 5 | Groq Whisper `whisper-large-v3` adapter, `verbose_json` timestamps, overlap word deduplication & silent/retry handling | Done (Live Groq pending) |
+| `P5-T3` | Phase 5 | Deterministic communication metrics (speaking vs total duration, real pauses, documented formulas) & emotion disabled by default (`google-generativeai` removed) | Done |
+| `P5-T4` | Phase 5 | Restore & upgrade `analyzer.py` (`google-genai`, `gemini-2.5-flash`, rubric v1.0, `<UNTRUSTED_INTERVIEW_TRANSCRIPT>` defense, Pydantic validation) | Done (Live Gemini pending) |
+| `P5-T5` | Phase 5 | Lease-guarded persistence & safe checkpoints, ReportLab XML-escaped PDF S3 exports, `/transcript` & `/export`, legacy `/api/dashboard/{id}`, synthetic eval & docs | Done (Live infra pending) |
+| `P6-T1` | Phase 6 | Upgrade resume matcher (`google-genai`, `.pdf`/`.docx`/`.txt` magic-byte & OOXML checks, private S3 + DB, legacy `/api/resume/*` parity) | Done (Live S3/Gemini pending) |
+| `P6-T2` | Phase 6 | Async email worker (`notifications` queue, dual-stage release + recipient auth, autoescaped templates, SMTP/SES/Mailpit, legacy `/api/email/send`) | Done (Live Mailpit/Celery pending) |
+| `P7-T1` | Phase 7 | React + TypeScript + Vite scaffold (`frontend/`), Tailwind theme, in-memory JWT + single-flight `/auth/refresh` Axios client | Done |
+| `P7-T2` | Phase 7 | Login/Register (Zod 12+ char policy), collapsible sidebar & responsive shell, light/dark toggle, RBAC `ProtectedRoute` | Done |
+| `P7-T3` | Phase 7 | Presigned S3 upload wizard + multipart fallback + interviewer consent validation + live `TaskProgressPanel` polling & retry | Done |
+| `P7-T4` | Phase 7 | Role-split Interview Detail (Candidate released vs Staff Recharts radar/bar charts, metrics, transcript `access_reason`, JSON/PDF export, release/revoke, email modal) | Done |
+| `P7-T5` | Phase 7 | Resume ATS & session-aligned matcher UI, Admin Users/Assignments/Audit Logs console, Dockerfile/Nginx, Vitest+MSW & Playwright E2E | Done (Live E2E pending) |
 | `P8-T1` | Phase 8 | Prometheus/Flower metrics & `import-linter` boundary checks | Pending |
 | `P8-T2` | Phase 8 | Nginx headers, CORS allowlist, Redis rate limits, security scans | Pending |
 | `P8-T3` | Phase 8 | Locust/k6 load testing & pool tuning | Pending |
@@ -96,9 +96,9 @@
 
 ## 4. Known Blockers & Open Decisions
 
-1. **[BLOCKER — Existing Code Defect]**: In `backend/services/analyzer.py` (imported from `C:\Coding\hackathon\new\pseudo-iras\interview-intelligence`), `analyze_transcript()` was overwritten on 2026-04-19 with Anthropic Claude resume-matching code (`match_resume_to_role`). Phase 5 (`P5-T4`) restores and upgrades this module using `google-genai`.
+1. **[RESOLVED IN PHASE 5 (`P5-T4`)]**: `backend/services/analyzer.py` has been restored (`analyze_transcript()`) using `google-genai` (`gemini-2.5-flash` configurable via `GEMINI_MODEL`), removing obsolete `anthropic` resume-matching code. Zero-duration (`duration_seconds: 0.0`), fabricated punctuation pause counting, and deprecated `google-generativeai` emotion leaks were also resolved in `P5-T1`–`P5-T3`.
 2. **[RESOLVED — Baseline Import (`P1-T1`)]**: Approved and imported clean Python baseline into `c:\Coding\project` (excluding `.env`, `uploads/`, `outputs/`, `dummy.mp3`, `sample_data/`, `.git/`, `.venv/`, `venv/`, `__pycache__/`, `node_modules/`), preserving original source directory and Phase 0 docs.
-3. **[APPROVED — Legacy Auth Policy]**: All 8 legacy `/api/*` business operations **must require Bearer JWT authentication** once Phase 4 is implemented, **including in development**.
-4. **[OPEN — Infrastructure Verification Gate Blocked Locally]**: Docker, PostgreSQL 16, Redis 7, and MinIO are not installed on the local workstation. Live `0001`–`0002` PostgreSQL verification (`test_alembic_upgrade_downgrade_live_postgres`), concurrent `FOR UPDATE SKIP LOCKED` tests, live Redis health/rate-limit/revocation checks, live MinIO upload/download/deletion (`test_live_minio_upload_head_presign_and_delete`), live distributed Celery worker execution/crash recovery (`test_live_celery_worker_and_outbox_roundtrip`), and `docker compose up --build` remain open until run on a host with Docker/Postgres/Redis/MinIO.
-5. **[CONFIRMED — Phase 4 Scope]**: Celery 5, Redis configuration, `0002_phase4_tasks_leases` migration, independent `OutboxRelayService`, `/analyze` (`202`), `/tasks/{task_id}`, `/retry`, legacy `/api/analyze/`, maintenance/reaper tasks, Phase 5 AI boundary ports, and extended `docker-compose.yml` are complete. `backend/services/analyzer.py` remains untouched for Phase 5 (`P5-T4`).
-6. **[NEXT GATE]**: Awaiting senior architect review and approval to begin **Phase 5 (AI Pipeline Stabilization & Upgrades: `P5-T1`–`P5-T5`)**.
+3. **[APPROVED — Legacy Auth Policy]**: All 8 legacy `/api/*` business operations require Bearer JWT authentication in all environments, including development.
+4. **[OPEN — Infrastructure & Provider Verification Gate Blocked Locally]**: On `2026-12-12`/`2026-12-13`, local workstation check confirmed `wsl` (not installed), `docker`, `psql`, `redis-server`, `minio`, `ffmpeg`, and `ffprobe` are not installed (`winget` requires project-owner UAC elevation, license confirmation, and WSL 2 reboot), and `GROQ_API_KEY`/`GEMINI_API_KEY` are unset. Live PostgreSQL 16 migrations/constraints, live Redis rate limits/revocation, live MinIO upload/download/purge, live distributed Celery execution/recovery, real FFmpeg/ffprobe media runs, and live Groq Whisper / Google Gemini checks remain blocked until host setup is approved & completed.
+5. **[IMPLEMENTED IN `0003_report_candidate_release.py`]**: Added `release_status` (`pending`/`released`/`revoked`), `released_at`, `released_by`, `candidate_feedback_json`, `revoked_at`, `revoked_by` on `reports` plus `POST /api/v1/interviews/{session_id}/release` and `POST /api/v1/interviews/{session_id}/revoke-release`. Live PostgreSQL `0001`–`0003` verification remains open alongside WSL 2 / Docker Desktop setup.
+6. **[NEXT GATE]**: Resolve local/CI WSL 2 + Docker Desktop + FFmpeg setup, provide `GROQ_API_KEY` / `GEMINI_API_KEY`, and execute live `P5V-T2`–`P5V-T10`, live Phase 6 Mailpit/S3/Gemini checks, and live full-stack Phase 7 Playwright verification before **Phase 8 (`P8-T1`–`P8-T3`)**.

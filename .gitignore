@@ -17,3 +17,6 @@ dummy.mp3
 *.egg-info/
 dist/
 build/
+*.tsbuildinfo
+test-results/
+playwright-report/

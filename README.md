@@ -1,7 +1,7 @@
 # Interview Intelligence & Analysis System (IARS)
 
-> **Current Project Status**: **Phase 4 — IMPLEMENTATION COMPLETE — LIVE INTEGRATION VERIFICATION BLOCKED (Awaiting Phase 5 Review)**  
-> Phase 0 (Documentation), Phase 1 (Core & PostgreSQL Schema), Phase 2 (Authentication, RBAC & Audit Logging), Phase 3 (AWS S3 / MinIO Storage & Interview Ingestion), and Phase 4 (`P4-T1`–`P4-T4`: Celery 5 queues, independent Transactional Outbox relay, `/analyze` `202` + task polling/retry, legacy `/api/analyze/`, maintenance/reaper workers, and extended Docker Compose) are implemented and pass preliminary SQLite/mocked tests; live Docker, PostgreSQL 16, Redis 7, MinIO, and distributed Celery verification remain blocked locally.
+> **Current Project Status**: **Phase 7 (`P7-T1`–`P7-T5`) — IMPLEMENTATION COMPLETE (CONDITIONAL WAIVER); PRELIMINARY VERIFICATION / LIVE INFRASTRUCTURE VERIFICATION BLOCKED**  
+> Backend Phases 0–6 (`P1-T1`–`P6-T2`) pass preliminary SQLite/FakeRedis/FakeS3/mocked-AI/mocked-SMTP tests (`81 passed, 6 skipped`), and the greenfield React + TypeScript + Vite SPA under `frontend/` (`P7-T1`–`P7-T5`) implements all approved API contracts with MSW + Playwright specs. Phase 5.1 & Phase 6 live Docker, PostgreSQL 16, Redis 7, MinIO, Mailpit, FFmpeg, Groq Whisper, Gemini, and live end-to-end frontend-to-backend verification gates remain outstanding before final acceptance.
 
 IARS is an AI-powered Interview Intelligence platform designed to ingest candidate audio/video interviews and resumes, transcribe speech, extract linguistic/prosodic metrics and emotional cues, evaluate candidate responses against role rubrics using LLMs, and deliver structured hiring intelligence reports to recruiters, interviewers, and candidates.
 
@@ -60,13 +60,26 @@ Key environment variables (defined in `backend/app/core/config.py`):
 - `CORS_ALLOWED_ORIGINS`: Comma-separated or JSON list of allowed frontend origins (wildcard `*` rejected in `production`)
 - `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT_URL`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `S3_USE_PATH_STYLE`: AWS S3 or local MinIO object storage settings
 - `MAX_INTERVIEW_UPLOAD_BYTES`, `UPLOAD_CHUNK_SIZE_BYTES`, `S3_PRESIGN_UPLOAD_EXPIRE_SECONDS`, `S3_PRESIGN_DOWNLOAD_EXPIRE_SECONDS`: Upload limits and presigned URL TTLs
+- `GEMINI_MODEL`, `GEMINI_PROMPT_VERSION`, `WHISPER_PROVIDER`, `WHISPER_MODEL`, `WHISPER_MAX_CHUNK_BYTES`, `WHISPER_CHUNK_OVERLAP_SECONDS`, `ENABLE_EMOTION_DETECTION`: AI model/chunking/rubric configuration (`gemini-2.5-flash` and `whisper-large-v3` defaults; emotion disabled by default)
 - `CELERY_BROKER_URL`, `CELERY_RESULT_BACKEND`, `CELERY_WORKER_CONCURRENCY`, `OUTBOX_POLL_INTERVAL_SECONDS`, `TASK_LEASE_TTL_SECONDS`, `WORKER_TEMP_DIR`: Celery 5, Redis broker, outbox relay, and maintenance worker settings
+- `MAX_RESUME_UPLOAD_BYTES`, `RESUME_MAX_INPUT_CHARS`, `RESUME_MAX_PAGES`: Resume ingestion validation and extraction caps (10 MiB max, `.pdf`/`.docx`/`.txt`)
+- `EMAIL_PROVIDER`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_USE_TLS`, `SMTP_USE_SSL`, `AWS_SES_REGION`, `FROM_EMAIL`, `EMAIL_ALLOW_MOCK_IN_DEV`: Async candidate feedback email delivery (`smtp`, `ses`, and Mailpit on ports `1025`/`8025` in Docker Compose; simulated delivery prohibited in production)
 
 ### 2. Local Docker Compose (Recommended)
-Starts PostgreSQL 16, Redis 7, MinIO (auto-creating private bucket `iars-dev-media`), runs `alembic upgrade head`, and launches FastAPI, `outbox-relay`, `worker-media`, `worker-ai`, `worker-maintenance`, and `beat`:
+Starts PostgreSQL 16, Redis 7, MinIO (auto-creating private bucket `iars-dev-media`), Mailpit (SMTP `1025`, UI `http://localhost:8025`), runs `alembic upgrade head`, and launches `backend`, `outbox-relay`, `worker-media`, `worker-ai`, `worker-notifications`, `worker-maintenance`, and `beat`:
 
-```bash
-docker compose up --build
+```powershell
+# Windows prerequisite setup (requires Administrator PowerShell + project-owner approval):
+# 1. Install WSL 2 & reboot if needed:
+#    wsl --install
+# 2. Install Docker Desktop (includes docker compose) and FFmpeg (optional for host CLI):
+#    winget install -e --id Docker.DockerDesktop
+#    winget install -e --id Gyan.FFmpeg
+# 3. Validate and launch containers:
+docker compose config
+docker compose up --build -d
+docker compose ps
+docker compose logs --tail=100
 ```
 
 Verify readiness:
@@ -94,6 +107,23 @@ mypy app
 ```
 
 > **Note on Preliminary Testing**: When local Docker/PostgreSQL/Redis/MinIO services are unavailable, unit and preliminary tests run against in-memory/temp SQLite, `FakeRedis`, and `FakeBotoS3Client` (`TEST_POSTGRES_URL` and `TEST_MINIO_ENDPOINT` enable live PostgreSQL and MinIO integration tests).
+
+### 3B. React + TypeScript Frontend (`frontend/`)
+```bash
+cd frontend
+cp .env.example .env
+npm install
+npm run dev          # http://localhost:5173 (proxies /api -> http://localhost:8000)
+```
+Frontend verification commands:
+```bash
+cd frontend
+npm run lint
+npm run typecheck
+npm test             # Vitest + React Testing Library + MSW
+npm run build
+npm run test:e2e     # Playwright E2E (intercepted mock flows by default; live E2E requires running stack)
+```
 
 See [CHANGELOG.md](CHANGELOG.md) for phase-by-phase release history.
 

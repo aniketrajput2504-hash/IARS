@@ -1,0 +1,54 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 210 20% 98%;
+    --foreground: 222 47% 11%;
+    --card: 0 0% 100%;
+    --card-foreground: 222 47% 11%;
+    --primary: 231 74% 52%;
+    --primary-foreground: 210 40% 98%;
+    --secondary: 215 24% 94%;
+    --secondary-foreground: 222 47% 11%;
+    --muted: 215 22% 95%;
+    --muted-foreground: 215 16% 45%;
+    --accent: 226 70% 95%;
+    --accent-foreground: 231 74% 40%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 214 20% 89%;
+    --input: 214 20% 86%;
+    --ring: 231 74% 52%;
+    --radius: 0.75rem;
+  }
+
+  .dark {
+    --background: 222 47% 7%;
+    --foreground: 210 40% 96%;
+    --card: 222 41% 10%;
+    --card-foreground: 210 40% 96%;
+    --primary: 229 84% 64%;
+    --primary-foreground: 222 47% 11%;
+    --secondary: 217 33% 16%;
+    --secondary-foreground: 210 40% 96%;
+    --muted: 217 33% 15%;
+    --muted-foreground: 215 20% 64%;
+    --accent: 229 44% 20%;
+    --accent-foreground: 226 95% 82%;
+    --destructive: 0 63% 45%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 217 28% 19%;
+    --input: 217 28% 22%;
+    --ring: 229 84% 64%;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans;
+  }
+}

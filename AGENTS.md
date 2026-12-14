@@ -1,7 +1,7 @@
 # AGENTS.md — Engineering & AI Agent Guidelines
 
 > **Scope**: Governing instructions for human engineers and autonomous coding agents working on the **Interview Intelligence & Analysis System (IARS)**.  
-> **Current Phase**: Phase 4 — IMPLEMENTATION COMPLETE — LIVE INTEGRATION VERIFICATION BLOCKED — **Awaiting senior architect review before Phase 5.**
+> **Current Phase**: Phase 7 (`P7-T1`–`P7-T5`) — **IMPLEMENTATION COMPLETE — PRELIMINARY VERIFICATION PASSED / LIVE FULL-STACK VERIFICATION BLOCKED** *(Phase 5.1 & Phase 6 live WSL 2 / Docker / PostgreSQL 16 / Redis 7 / MinIO / Mailpit / FFmpeg / AI provider verification gates remain mandatory before final acceptance and production readiness).*
 
 ---
 
